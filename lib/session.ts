@@ -380,6 +380,12 @@ export async function createOrg(input: { name: string; city: string; sample: boo
   return data as string;
 }
 
+/** A new hostel's own rent per bed for each room size, straight after it is created (db/migrations/019). */
+export async function setStartingRates(orgId: string, beds: Record<string, number>) {
+  const { error } = await neon().rpc("set_rates", { p_org: orgId, p_rates: { beds, options: [] } });
+  if (error) throw new Error(errorText(error));
+}
+
 export async function acceptInvite(code: string) {
   const { data, error } = await neon().rpc("accept_invite", { p_code: code });
   if (error) throw new Error(errorText(error));

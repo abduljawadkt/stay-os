@@ -228,7 +228,9 @@
         "both": "A room with two priced tags pays the standard rent plus both differences.",
         "noRooms": "Room sizes appear here as rooms are added.",
         "save": "Save rates",
-        "saved": "Rates saved. Every room follows, and new bills use them."
+        "saved": "Rates saved. Every room follows, and new bills use them.",
+        "ownN": "{n} with own rent",
+        "ownNote": "Rooms with their own rent (typed in the room list below, or from a file) don't follow this card."
       },
       "blocks": {
         "title": "Blocks",
@@ -267,7 +269,7 @@
         "floorHint": "Floors 1 to 20",
         "add": "Add room",
         "added": "Room {room} added",
-        "note": "A room's rent per bed comes from the rate card above. A bed someone sleeps in can't be taken away: move the resident first.",
+        "note": "Rent per bed comes from the rate card above. To give one room a different rent, type it in the room's ₹ box; empty it to follow the card again. A bed someone sleeps in can't be taken away: move the resident first.",
         "confirmTitle": "Remove room {room}?",
         "confirmBody": "{beds, plural, one {Its bed goes} other {Its # beds go}} too. Past residents' records stay.",
         "cancel": "Cancel",
@@ -278,7 +280,7 @@
           "body": "Download the rooms as a spreadsheet, change lines or add new ones in Excel or Google Sheets, then upload it. You see every change before anything is saved.",
           "download": "Download rooms (CSV)",
           "upload": "Upload a CSV file",
-          "columns": "Columns: Block (its letter or name), Floor, Room, Beds (1 to 20), Bathroom (attached or common) and Tags. Rent per bed comes from the rate card.",
+          "columns": "Columns: Block (its letter or name), Floor, Room, Beds (1 to 20), Bathroom (attached or common), Tags, and Rent (per bed; leave empty to use the rate card).",
           "bad": {
             "excel": "That's an Excel file. In Excel choose File → Save a copy → CSV, then upload that file.",
             "big": "That file is too big. A rooms file is a CSV of up to 1 MB.",
@@ -315,7 +317,8 @@
             "twice": "Room {detail} is on an earlier line too.",
             "taken": "Bed {detail} has someone in it, so the room can't have fewer beds. Move them first.",
             "remove_taken": "Room {detail} has people in it, so it can't be removed. Move them first, or keep the room in the file.",
-            "other": "Something is wrong here ({detail})."
+            "other": "Something is wrong here ({detail}).",
+            "rent": "Rent should be whole rupees per bed, up to 10,00,000, not “{detail}”."
           },
           "details": "See each room",
           "more": "and {n} more",
@@ -333,13 +336,21 @@
             "beds": "{from} → {to} beds",
             "floor": "floor {from} → {to}",
             "bath": "{from} → {to}",
-            "tags": "tags {from} → {to}"
+            "tags": "tags {from} → {to}",
+            "rent": "rent {from} → {to}"
           },
           "apply": "Apply {n, plural, one {# change} other {# changes}}",
           "cancel": "Cancel",
-          "applied": "Rooms updated: {added} added, {changed} changed, {removed} removed"
+          "applied": "Rooms updated: {added} added, {changed} changed, {removed} removed",
+          "rateCard": "rate card",
+          "rentN": "{amount} a bed"
         },
-        "perBed": "{amount} a bed"
+        "perBed": "{amount} a bed",
+        "ownRent": "Room {room}: its own rent per bed (leave empty for the rate card)",
+        "rentSaved": "Room {room} now has its own rent: {amount} a bed",
+        "rentCleared": "Room {room} follows the rate card again",
+        "rentInvalid": "Whole rupees, up to 10,00,000",
+        "own": "own rent"
       },
       "cutoffs": {
         "title": "Meal cut-off times",

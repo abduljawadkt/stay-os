@@ -97,6 +97,11 @@ tag charge the AC rate for their size. A room with two priced tags pays the stan
 new room size starts at the nearest size's rate. Each room's rent is worked out again whenever the card, its beds or its
 tags change; bills already raised don't change (`db/migrations/019`).
 
+A room can also have **its own rent per bed** (the ₹ box in the room list, or the Rent column in a file): it wins over
+the rate card, and emptying it puts the room back on the card (`db/migrations/021`). Sign-up asks an owner who starts an
+empty hostel for the rent per bed of each room size it makes (1 to 12 beds per room, or a mix). StayOS admins can do
+what an owner does in Hostel setup, to set a hostel up for them.
+
 ## Database changes
 
 Schema changes after the first setup live in `db/migrations/` and are applied with `npm run db:migrate -- <file>`.

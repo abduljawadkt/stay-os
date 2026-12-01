@@ -4,12 +4,13 @@
 import { rooms, type Room } from "@/data";
 
 /** The columns, in the order the download has them. The upload finds them by name, in any order. */
-export const ROOMS_CSV_HEADER = ["Block", "Floor", "Room", "Beds", "Bathroom", "Tags"];
+export const ROOMS_CSV_HEADER = ["Block", "Floor", "Room", "Beds", "Bathroom", "Tags", "Rent"];
 export const MAX_ROOMS_IN_FILE = 2000;
 export const MAX_FILE_BYTES = 1_000_000;
 
-/** One line of the file, as the database takes it. bath and tags are left out when the file has no such column. */
-export interface RoomLine { row: number; block: string; floor: string; number: string; beds: string; bath?: string; tags?: string[] }
+/** One line of the file, as the database takes it. bath, tags and rent are left out when the file has no such column;
+ * an empty rent means the room follows the rate card. */
+export interface RoomLine { row: number; block: string; floor: string; number: string; beds: string; bath?: string; tags?: string[]; rent?: string }
 
 export type FileProblem =
   | { kind: "excel" }
@@ -21,9 +22,9 @@ export type FileProblem =
 const byNumber = (a: Room, b: Room) =>
   a.block.localeCompare(b.block) || a.floor - b.floor || a.number.localeCompare(b.number, undefined, { numeric: true });
 
-/** The hostel's rooms as CSV lines, header first. */
+/** The hostel's rooms as CSV lines, header first. Rent is the room's own rent per bed, empty where it follows the rate card. */
 export function roomsCsvRows(): (string | number)[][] {
-  return [ROOMS_CSV_HEADER, ...[...rooms].sort(byNumber).map((r) => [r.block, r.floor, r.number, r.capacity, r.bath, (r.tags ?? []).join(", ")])];
+  return [ROOMS_CSV_HEADER, ...[...rooms].sort(byNumber).map((r) => [r.block, r.floor, r.number, r.capacity, r.bath, (r.tags ?? []).join(", "), r.ownRent ?? ""])];
 }
 
 /** Lines and cells of a CSV text. Commas, semicolons (Excel in some countries) or tabs; quoted cells may hold any of
@@ -66,6 +67,7 @@ const COLUMNS: Record<keyof Omit<RoomLine, "row">, string[]> = {
   beds: ["beds", "bed", "sharing", "type", "bedsinroom"],
   bath: ["bathroom", "bath", "washroom", "toilet"],
   tags: ["tags", "tag"],
+  rent: ["rent", "rentperbed", "rate", "price"],
 };
 const REQUIRED = { block: "Block", floor: "Floor", number: "Room", beds: "Beds" } as const;
 const key = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
@@ -104,6 +106,7 @@ export async function readRoomsFile(file: File): Promise<{ lines: RoomLine[] } |
     const out: RoomLine = { row: line, block: get(cells, at.block), floor: get(cells, at.floor), number: get(cells, at.number), beds: bedsOf(get(cells, at.beds)) };
     if (at.bath >= 0) out.bath = bathOf(get(cells, at.bath));
     if (at.tags >= 0) out.tags = get(cells, at.tags).split(/[,;|]/).map((x) => x.trim()).filter(Boolean);
+    if (at.rent >= 0) out.rent = get(cells, at.rent);
     return out;
   });
   return { lines };

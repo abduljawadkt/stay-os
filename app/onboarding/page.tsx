@@ -9,8 +9,12 @@ import { Building2, Database, LogOut } from "lucide-react";
 import { AuthShell, Field, FormError } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { acceptInvite, boot, createOrg, openOrg, signOut, useSession } from "@/lib/session";
+import { acceptInvite, boot, createOrg, openOrg, setStartingRates, signOut, useSession } from "@/lib/session";
+import { useRoomKind } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+
+// the mixed layout repeats 1, 1, 2, 2, 2, 2, 3, 3, 3, 6 beds along each floor (app.build_layout)
+const MIX = [1, 1, 2, 2, 2, 2, 3, 3, 3, 6];
 
 function Onboarding() {
   const t = useTranslations("account.onboarding");
@@ -28,6 +32,10 @@ function Onboarding() {
   const [roomsPerFloor, setRoomsPerFloor] = useState(10);
   // 0 = mixed sizes (singles to six-bed rooms); otherwise every room has this many beds
   const [bedsPerRoom, setBedsPerRoom] = useState(2);
+  // rent per bed for each room size the layout makes; asked for, never assumed
+  const [rents, setRents] = useState<Record<number, string>>({});
+  const [rentsChecked, setRentsChecked] = useState(false);
+  const kind = useRoomKind();
   const [busy, setBusy] = useState<"create" | "invite" | null>(null);
   const platformAdmin = useSession((s) => s.isPlatformAdmin);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +58,24 @@ function Onboarding() {
       return;
     }
     setNameError(undefined);
+    if (!sample && sizes.some((n) => badRent(rents[n]))) {
+      setRentsChecked(true);
+      document.getElementById(`rent-${sizes.find((n) => badRent(rents[n]))}`)?.focus();
+      return;
+    }
     setBusy("create");
     try {
       const id = await createOrg({ name, city, sample, blocks, floors, rooms: roomsPerFloor, beds: bedsPerRoom });
+      let rentsSaved = true;
+      if (!sample) {
+        try {
+          await setStartingRates(id, Object.fromEntries(sizes.map((n) => [String(n), Number(rents[n])])));
+        } catch {
+          rentsSaved = false; // the hostel exists: the owner sets the rents in Hostel setup instead of creating it twice
+        }
+      }
       await openOrg(id, { force: true });
-      router.replace("/dashboard/");
+      router.replace(rentsSaved ? "/dashboard/" : "/dashboard/settings/?tab=setup");
     } catch (err) {
       setError(errorText(err));
       setBusy(null);
@@ -78,9 +99,11 @@ function Onboarding() {
   }
 
   const rooms = blocks * floors * roomsPerFloor;
-  // the mixed layout repeats 1,1,2,2,2,2,3,3,3,6 beds
-  const mixedBeds = (n: number) => Array.from({ length: n }, (_, i) => [1, 1, 2, 2, 2, 2, 3, 3, 3, 6][i % 10]).reduce((a, b) => a + b, 0);
+  const mixedBeds = (n: number) => Array.from({ length: n }, (_, i) => MIX[i % 10]).reduce((a, b) => a + b, 0);
   const beds = blocks * floors * (bedsPerRoom ? roomsPerFloor * bedsPerRoom : mixedBeds(roomsPerFloor));
+  // the room sizes this layout makes, for the rent questions
+  const sizes = bedsPerRoom ? [bedsPerRoom] : [...new Set(Array.from({ length: Math.min(roomsPerFloor, 10) }, (_, i) => MIX[i]))].sort((a, b) => a - b);
+  const badRent = (v: string | undefined) => !v || !/^\d{1,7}$/.test(v) || Number(v) < 1 || Number(v) > 1000000;
 
   const invite = (
     <section className="rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
@@ -148,7 +171,7 @@ function Onboarding() {
                 { id: "blocks", label: t("blocks"), value: blocks, set: setBlocks, options: [1, 2, 3, 4, 5, 6] },
                 { id: "floors", label: t("floors"), value: floors, set: setFloors, options: [1, 2, 3, 4, 5, 6, 7, 8] },
                 { id: "rooms", label: t("roomsPerFloor"), value: roomsPerFloor, set: setRoomsPerFloor, options: Array.from({ length: 30 }, (_, i) => i + 1) },
-                { id: "beds", label: t("bedsPerRoom"), value: bedsPerRoom, set: setBedsPerRoom, options: [1, 2, 3, 6, 0] },
+                { id: "beds", label: t("bedsPerRoom"), value: bedsPerRoom, set: setBedsPerRoom, options: [1, 2, 3, 4, 5, 6, 8, 10, 12, 0] },
               ].map((x) => (
                 <div key={x.id} className="space-y-1.5">
                   <Label htmlFor={x.id}>{x.label}</Label>
@@ -164,6 +187,20 @@ function Onboarding() {
               ))}
               <p className="col-span-2 text-small text-fg-3">{t("layoutHint", { rooms, beds })}</p>
             </div>
+          )}
+          {!sample && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-fg">{t("rentsTitle")}</legend>
+              <p className="-mt-1 text-small text-fg-2">{t("rentsBody")}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {sizes.map((n) => (
+                  <Field key={n} id={`rent-${n}`} label={t("rentFor", { kind: kind({ capacity: n }) })} inputMode="numeric" placeholder="₹" value={rents[n] ?? ""}
+                    onChange={(e) => setRents((r) => ({ ...r, [n]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
+                    error={rentsChecked && badRent(rents[n]) ? t("rentMissing") : undefined} />
+                ))}
+              </div>
+              <p className="text-small text-fg-3">{t("rentsHint")}</p>
+            </fieldset>
           )}
           <FormError message={error} />
           <Button type="submit" variant="primary" size="xl" className="h-[52px] w-full rounded-xl text-[17px] sm:h-12 sm:rounded-lg sm:text-base" loading={busy === "create"} disabled={!!busy}>

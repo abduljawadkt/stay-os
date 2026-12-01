@@ -11,12 +11,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSession } from "@/lib/session";
+import { useFormat } from "@/lib/hooks";
 import { downloadCsv } from "@/lib/export";
 import { MAX_ROOMS_IN_FILE, readRoomsFile, roomsCsvRows, type FileProblem, type RoomLine } from "@/lib/rooms-csv";
 import { applyRoomsFile, checkRoomsFile, type RoomsFilePlan } from "@/lib/setup";
 import { hostel } from "@/data";
 
-const PROBLEMS = ["line", "block", "floor", "number", "beds", "bath", "tags_list", "tags_text", "tags_hidden", "tags_long", "tags_many", "twice", "taken", "remove_taken"];
+const PROBLEMS = ["line", "block", "floor", "number", "beds", "bath", "rent", "tags_list", "tags_text", "tags_hidden", "tags_long", "tags_many", "twice", "taken", "remove_taken"];
 const SHOW = 60;
 
 interface Picked { key: number; name: string; lines: RoomLine[]; plan: RoomsFilePlan }
@@ -87,6 +88,8 @@ function Review({ picked, errText, onClose }: { picked: Picked; errText: (e: unk
   const beds = (n: number) => t("bedsN", { n });
   const bath = (b: string) => (b === "common" ? t("bath.common") : t("bath.attached"));
   const tags = (x: string[]) => (x.length ? x.join(", ") : t("noTags"));
+  const f = useFormat();
+  const rent = (x: number | null) => (x === null ? t("rateCard") : t("rentN", { amount: f.inr(x) }));
   const problemText = (code: string, detail?: string) => t(`problem.${PROBLEMS.includes(code) ? code : "other"}`, { detail: detail ?? "" });
 
   function close() {
@@ -157,7 +160,7 @@ function Review({ picked, errText, onClose }: { picked: Picked; errText: (e: unk
                 {plan.add.length > 0 && (
                   <Group title={t("listAdd")} more={plan.add.length - SHOW}>
                     {plan.add.slice(0, SHOW).map((a) => (
-                      <li key={a.id}><span className="font-mono text-fg">{a.id}</span> · {t("floorN", { n: a.floor })} · {beds(a.beds)} · {bath(a.bath)}{a.tags.length ? ` · ${a.tags.join(", ")}` : ""}</li>
+                      <li key={a.id}><span className="font-mono text-fg">{a.id}</span> · {t("floorN", { n: a.floor })} · {beds(a.beds)} · {bath(a.bath)}{a.tags.length ? ` · ${a.tags.join(", ")}` : ""}{a.rent !== null ? ` · ${rent(a.rent)}` : ""}</li>
                     ))}
                   </Group>
                 )}
@@ -171,6 +174,7 @@ function Review({ picked, errText, onClose }: { picked: Picked; errText: (e: unk
                           c.floor && t("ch.floor", { from: c.floor[0], to: c.floor[1] }),
                           c.bath && t("ch.bath", { from: bath(c.bath[0]), to: bath(c.bath[1]) }),
                           c.tags && t("ch.tags", { from: tags(c.tags[0]), to: tags(c.tags[1]) }),
+                          c.rent && t("ch.rent", { from: rent(c.rent[0]), to: rent(c.rent[1]) }),
                         ].filter(Boolean).join("; ")}
                       </li>
                     ))}

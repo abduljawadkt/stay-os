@@ -7,7 +7,14 @@ const DEMO = "00000000-0000-0000-0000-0000000000d0";
 const ORIGIN = { origin: "http://localhost:3000" };
 
 async function login(email) {
-  const r = await fetch(`${AUTH}/sign-in/email`, { method: "POST", headers: { ...ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ email, password: "stayos-demo-2026" }) });
+  let r;
+  // Neon Auth limits sign-ins in a burst: when it says 429, wait as long as it asks (or 15 s) and try again
+  for (let attempt = 0; ; attempt++) {
+    r = await fetch(`${AUTH}/sign-in/email`, { method: "POST", headers: { ...ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ email, password: "stayos-demo-2026" }) });
+    if (r.status !== 429 || attempt >= 8) break;
+    const wait = Math.min(60, Number(r.headers.get("retry-after")) || 15);
+    await new Promise((done) => setTimeout(done, wait * 1000));
+  }
   if (!r.ok) throw new Error(`sign-in ${email}: ${r.status}`);
   const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   const jwt = (await fetch(`${AUTH}/get-session`, { headers: { ...ORIGIN, cookie } })).headers.get("set-auth-jwt");
@@ -408,6 +415,32 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
       api(owner, "rpc/set_rates", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_rates: card }) }),
     ]);
     expect("a size over 20 beds, a negative rent, the same option twice, a warden, or the live demo can't change the card", badCards.every((r) => r.status >= 400));
+
+    // a new empty hostel can be laid out with any number of beds per room (db/migrations/020)
+    const LAYOUT = "00000000-0000-0000-0000-00000005e7c1";
+    await db.query("delete from public.orgs where id = $1", [LAYOUT]);
+    await db.query("insert into public.orgs (id, name, city) values ($1, 'Check: layout', 'Kozhikode')", [LAYOUT]);
+    await db.query("select app.build_layout($1, 1, 1, 3, 4)", [LAYOUT]);
+    const lay = (await db.query("select capacity, type, rent from public.rooms where org_id = $1", [LAYOUT])).rows;
+    const layBeds = (await db.query("select count(*)::int n from public.beds where org_id = $1", [LAYOUT])).rows[0].n;
+    await db.query("delete from public.orgs where id = $1", [LAYOUT]);
+    expect("a new empty hostel's rooms can have 4 beds each, at the card's nearest size until the owner's rents are set",
+      lay.length === 3 && lay.every((r) => r.capacity === 4 && r.type === "shared" && r.rent === 6000) && layBeds === 12);
+
+    // a room's own rent per bed wins over the rate card (db/migrations/021)
+    const ownBy = await rpc(warden, "set_room_rent", { p_room: "A-101", p_rent: 6200 });
+    const own = await rpc(owner, "set_room_rent", { p_room: "A-101", p_rent: 6200 });
+    await rpc(owner, "set_rates", { p_rates: { ...card, beds: { ...card.beds, 3: 5900 }, options: [{ tag: "AC", beds: { 2: 8000, 3: 7300 } }] } });
+    const keptOwn = (await bedRoom("A-101")).rent;
+    const clearedOwn = await rpc(owner, "set_room_rent", { p_room: "A-101", p_rent: null });
+    expect("a room keeps its own rent per bed when the card changes, and follows the card again when cleared; a warden can't set it",
+      ownBy.status >= 400 && own.status === 200 && keptOwn === 6200 && clearedOwn.status === 200 && (await bedRoom("A-101")).rent === 7300);
+    const fileRent = await imp(owner, [{ row: 2, block: "C", floor: "1", number: "106", beds: "8", rent: "7,100" }, { row: 3, block: "C", floor: "1", number: "104", beds: "4", rent: "lots" }]);
+    expect("a file's Rent column is checked line by line", fileRent.data?.problems?.map((x) => `${x.row}:${x.code}`).join() === "3:rent" && fileRent.data?.change?.[0]?.rent?.join() === ",7100");
+    const fileRentApply = await imp(owner, [{ row: 2, block: "C", floor: "1", number: "106", beds: "8", rent: "7,100" }], { p_apply: true });
+    const back = await imp(owner, [{ row: 2, block: "C", floor: "1", number: "106", beds: "8", rent: "" }], { p_apply: true });
+    expect("a file sets a room's own rent, and an empty Rent puts it back on the card",
+      fileRentApply.status === 200 && back.status === 200 && (await bedRoom("C-106")).rent === (await org()).rates.beds["8"]);
   } finally {
     await db.query("delete from public.orgs where id = $1", [SETUP]);
     await db.end();

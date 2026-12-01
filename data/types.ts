@@ -59,6 +59,8 @@ export interface Room {
   bath: "attached" | "common";
   /** Short labels the owner or a warden puts on the room: AC, Balcony… (db/migrations/017) */
   tags?: string[];
+  /** The room's own rent per bed; null when it follows the rate card (db/migrations/021) */
+  ownRent?: number | null;
 }
 
 export interface Bed {

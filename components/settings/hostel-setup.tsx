@@ -18,10 +18,10 @@ import { Label } from "@/components/ui/label";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/lib/session";
 import { useBlockName, useFormat, useRoomKind } from "@/lib/hooks";
-import { MEALS, cutoffParts, floorsOf, hasTag, tagsInUse } from "@/lib/selectors";
-import { BED_COUNTS, MAX_BEDS, addRoom, nextBlockId, removeRoom, setBlocks, setCutoffs, setRates, setRoomBeds, type BlockSetup } from "@/lib/setup";
+import { MEALS, bedRent, cutoffParts, floorsOf, hasTag, tagsInUse } from "@/lib/selectors";
+import { BED_COUNTS, MAX_BEDS, addRoom, nextBlockId, removeRoom, setBlocks, setCutoffs, setRates, setRoomBeds, setRoomRent, type BlockSetup } from "@/lib/setup";
 import { RoomsFile } from "./rooms-file";
-import { hostel, messMenu, rooms, type Gender, type Meal, type Rates } from "@/data";
+import { hostel, messMenu, rooms, type Gender, type Meal, type Rates, type Room } from "@/data";
 import { cn } from "@/lib/utils";
 
 const SELECT = "h-11 w-full rounded-md border border-input bg-surface px-2.5 text-base md:h-9 md:text-sm focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none disabled:opacity-60";
@@ -153,7 +153,9 @@ function RateCard({ disabled }: { disabled: boolean }) {
                           </button>
                         )}
                       </span>
-                      <span className="block text-xs text-fg-3">{t("roomsN", { n: here.length })}</span>
+                      <span className="block text-xs text-fg-3">
+                        {t("roomsN", { n: here.length })}{here.some((r) => r.ownRent != null) ? ` · ${t("ownN", { n: here.filter((r) => r.ownRent != null).length })}` : ""}
+                      </span>
                     </th>
                     <td className="py-1 pr-3 align-top">
                       <input className={cell} inputMode="numeric" value={form.beds[n] ?? ""} disabled={disabled} aria-label={t("cellStandard", { size })}
@@ -175,6 +177,7 @@ function RateCard({ disabled }: { disabled: boolean }) {
         {sizes.length === 0 && <p className="text-small text-fg-3">{t("noRooms")}</p>}
         {(missing || invalid) && <p className="text-small text-danger-fg" role="alert">{missing ? t("missing") : t("invalid")}</p>}
         {form.options.length > 1 && <p className="text-small text-fg-3">{t("both")}</p>}
+        {rooms.some((r) => r.ownRent != null) && <p className="text-small text-fg-3">{t("ownNote")}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" variant="primary" loading={busy} disabled={disabled || missing || invalid}>{t("save")}</Button>
         </div>
@@ -362,14 +365,18 @@ function Rooms({ disabled }: { disabled: boolean }) {
             {list.map((r) => {
               const used = taken[r.id] ?? 0;
               return (
-                <li key={r.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[4.5rem_11rem_1fr_auto]">
+                <li key={r.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[4.5rem_9rem_8rem_1fr_auto]">
                   <span className="col-start-1 row-start-1 font-mono text-sm font-medium text-fg">{r.id}</span>
-                  <select aria-label={t("typeOf", { room: r.id })} className={cn(SELECT, "col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1")} value={r.capacity} disabled={disabled || busy !== null}
+                  <select aria-label={t("typeOf", { room: r.id })} className={cn(SELECT, "col-start-1 row-start-2 sm:col-start-2 sm:row-start-1")} value={r.capacity} disabled={disabled || busy !== null}
                     onChange={(e) => { const n = Number(e.target.value); run(r.id, () => setRoomBeds(orgId, r.id, n), t("changed", { room: r.id, n })); }}>
                     {BED_COUNTS.map((n) => <option key={n} value={n}>{t("bedsN", { n })}</option>)}
                   </select>
-                  <span className="col-span-2 row-start-3 min-w-0 text-small text-fg-3 sm:col-span-1 sm:col-start-3 sm:row-start-1">{t("usage", { taken: used, beds: r.capacity })} · {t("perBed", { amount: f.inr(r.rent) })}</span>
-                  <Button type="button" variant="quiet" size="icon" className="col-start-2 row-start-1 sm:col-start-4" aria-label={used ? t("removeTaken", { room: r.id }) : t("remove", { room: r.id })} title={used ? t("removeTaken", { room: r.id }) : undefined}
+                  <RentBox room={r} disabled={disabled || busy !== null} className="col-start-2 row-start-2 sm:col-start-3 sm:row-start-1"
+                    onSave={(rent) => run(r.id, () => setRoomRent(orgId, r.id, rent), rent === null ? t("rentCleared", { room: r.id }) : t("rentSaved", { room: r.id, amount: f.inr(rent) }))} />
+                  <span className="col-span-2 row-start-3 min-w-0 text-small text-fg-3 sm:col-span-1 sm:col-start-4 sm:row-start-1">
+                    {t("usage", { taken: used, beds: r.capacity })} · {t("perBed", { amount: f.inr(r.rent) })}{r.ownRent != null ? ` · ${t("own")}` : ""}
+                  </span>
+                  <Button type="button" variant="quiet" size="icon" className="col-start-2 row-start-1 sm:col-start-5" aria-label={used ? t("removeTaken", { room: r.id }) : t("remove", { room: r.id })} title={used ? t("removeTaken", { room: r.id }) : undefined}
                     disabled={disabled || used > 0 || busy !== null} onClick={() => setConfirm(r.id)}>
                     <Trash2 />
                   </Button>
@@ -418,6 +425,27 @@ function Rooms({ disabled }: { disabled: boolean }) {
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+  );
+}
+
+/** A room's own rent per bed. Empty means the rate card's, shown faint; Enter or leaving the box saves. */
+function RentBox({ room, disabled, className, onSave }: { room: Room; disabled: boolean; className?: string; onSave: (rent: number | null) => void }) {
+  const t = useTranslations("settings.setup.rooms");
+  const rates = useSession((s) => s.org?.rates);
+  const saved = room.ownRent == null ? "" : String(room.ownRent);
+  const [value, setValue] = useState(saved);
+  const [was, setWas] = useState(saved);
+  if (saved !== was) { setWas(saved); setValue(saved); }
+  const bad = value !== "" && (!/^\d{1,7}$/.test(value) || Number(value) > 1000000);
+  function commit() {
+    if (bad || value === saved) return;
+    onSave(value === "" ? null : Number(value));
+  }
+  return (
+    <input className={cn(SELECT, "tnum", className)} inputMode="numeric" value={value} disabled={disabled} placeholder={String(bedRent(rates, room.capacity, room.tags ?? []) ?? "")}
+      aria-label={t("ownRent", { room: room.id })} title={bad ? t("rentInvalid") : t("ownRent", { room: room.id })} aria-invalid={bad || undefined}
+      onChange={(e) => setValue(e.target.value.replace(/[^\d]/g, "").slice(0, 7))} onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }} />
   );
 }
 

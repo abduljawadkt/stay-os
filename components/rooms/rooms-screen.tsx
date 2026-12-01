@@ -79,9 +79,11 @@ export function RoomsScreen() {
   const floorBeds = beds.filter((b) => b.block === block && b.floor === floor);
   const floorOcc = occupancy(floorBeds);
   const floorRooms = rooms.filter((r) => r.block === block && r.floor === floor);
-  // small rooms along one side of the corridor, bigger ones along the other
-  const topRow = floorRooms.filter((r) => r.capacity <= 2);
-  const bottomRow = floorRooms.filter((r) => r.capacity >= 3);
+  // rooms in number order, the first half along one side of the corridor and the rest along the other
+  const ordered = [...floorRooms].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+  const half = Math.ceil(ordered.length / 2);
+  const topRow = ordered.slice(0, half);
+  const bottomRow = ordered.slice(half);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id));
@@ -171,11 +173,11 @@ export function RoomsScreen() {
             {/* phones: rooms as a two-column grid of cards; a room of 5 or more beds takes a full row */}
             {!wide ? (
             <div className="grid grid-cols-2 gap-3 p-3">
-              {[...topRow, ...bottomRow].map((room) => <RoomCard key={room.id} room={room} loading={loading} anchor className={room.capacity >= 5 ? "col-span-2" : undefined} />)}
+              {[...topRow, ...bottomRow].map((room) => <RoomCard key={room.id} room={room} loading={loading} anchor cols={phoneCols(room.capacity)} className={room.capacity >= 5 ? "col-span-2" : undefined} />)}
             </div>
             ) : (
-            <div className="scrollbar-thin overflow-x-auto p-4 sm:p-5">
-              <div className="min-w-[760px]">
+            <div className="p-4 sm:p-5">
+              <div>
                 <FloorRow rooms={topRow} loading={loading} />
                 <div className="my-3 flex items-center gap-3" aria-hidden>
                   <span className="flex items-center gap-1 rounded-sm bg-surface-2 px-2 py-1 text-xs text-fg-3"><ArrowUpDown className="size-3" /> {t("stairs")}</span>
@@ -342,23 +344,26 @@ type Ctx = {
 };
 const RoomsCtx = createContext<Ctx>(null as unknown as Ctx);
 
+/** Beds across a room card on the floor plan: up to 4 in one line, more in two lines (three past 16). */
+const bedCols = (n: number) => (n <= 4 ? n : Math.min(8, Math.ceil(n / 2)));
+/** Beds across a card on a phone: 4 as two pairs, bigger rooms in even lines of up to 6. */
+const phoneCols = (n: number) => (n <= 3 ? n : n === 4 ? 2 : Math.ceil(n / Math.ceil(n / 6)));
+/** A card's natural width: its beds (40px each, 6px apart) plus padding, never narrower than its number and rent need. */
+const cardWidth = (n: number) => Math.max(164, 46 * bedCols(n) + 20);
+
+/** One side of the corridor. Rooms keep their natural width and wrap onto more lines rather than squeezing. */
 function FloorRow({ rooms: list, loading: l }: { rooms: typeof rooms; loading: boolean }) {
   return (
-    <div className="flex gap-3">
-      {list.map((room) => (
-        <RoomCard
-          key={room.id}
-          room={room}
-          loading={l}
-          anchor
-          style={{ flex: `${room.capacity === 1 ? 1.4 : room.capacity} 1 0%` }}
-        />
-      ))}
+    <div className="flex flex-wrap gap-3">
+      {list.map((room) => {
+        const w = cardWidth(room.capacity);
+        return <RoomCard key={room.id} room={room} loading={l} anchor cols={bedCols(room.capacity)} style={{ flex: `1 1 ${w}px`, maxWidth: w + 96 }} />;
+      })}
     </div>
   );
 }
 
-function RoomCard({ room, loading: l, className, style, anchor = false }: { room: (typeof rooms)[number]; loading: boolean; className?: string; style?: React.CSSProperties; anchor?: boolean }) {
+function RoomCard({ room, loading: l, className, style, cols, anchor = false }: { room: (typeof rooms)[number]; loading: boolean; className?: string; style?: React.CSSProperties; cols?: number; anchor?: boolean }) {
   const { beds, resById, overdue, dragging, highlight, tag, editTags } = useContext(RoomsCtx);
   const t = useTranslations("rooms");
   const f = useFormat();
@@ -402,7 +407,7 @@ function RoomCard({ room, loading: l, className, style, anchor = false }: { room
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <div className={cols ? "grid gap-1.5" : "flex flex-wrap gap-1.5"} style={cols ? { gridTemplateColumns: `repeat(${cols}, 2.5rem)` } : undefined}>
         {beds.filter((b) => b.roomId === room.id).map((b) =>
           l ? <Sk key={b.id} className="h-12 w-10 rounded-sm" /> : (
             <BedTile key={b.id} bed={b} resident={b.residentId ? resById[b.residentId] : undefined} overdue={!!b.residentId && overdue.has(b.residentId)} dimmed={!!dragging && b.status !== "vacant" && b.id !== dragging} />

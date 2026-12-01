@@ -28,6 +28,9 @@ export const addRoom = (orgId: string, room: { block: string; floor: number; num
   call<string>("add_room", { p_org: orgId, p_block: room.block, p_floor: room.floor, p_number: room.number, p_type: String(room.beds) });
 export const setRoomBeds = (orgId: string, roomId: string, beds: number) => call<null>("set_room", { p_org: orgId, p_room: roomId, p_type: String(beds) });
 export const removeRoom = (orgId: string, roomId: string) => call<null>("remove_room", { p_org: orgId, p_room: roomId });
+/** A room's own rent per bed, or null to follow the rate card again (db/migrations/021). */
+export const setRoomRent = (orgId: string, roomId: string, rent: number | null) =>
+  call<number>("set_room_rent", { p_org: orgId, p_room: roomId, p_rent: rent });
 /** A room's tags (AC, Balcony…). The owner or a warden; saved trimmed, each once, up to 8 (db/migrations/017). */
 export const setRoomTags = (orgId: string, roomId: string, tags: string[]) =>
   call<string[]>("set_room_tags", { p_org: orgId, p_room: roomId, p_tags: tags });
@@ -35,8 +38,8 @@ export const setRoomTags = (orgId: string, roomId: string, tags: string[]) =>
 /** What a rooms file would change (db/migrations/018). A problem's row is its line in the file; null when it is about
  * a room the file leaves out. */
 export interface RoomsFilePlan {
-  add: { id: string; row: number; floor: number; beds: number; bath: string; tags: string[] }[];
-  change: { id: string; row: number; floor?: [number, number]; beds?: [number, number]; bath?: [string, string]; tags?: [string[], string[]] }[];
+  add: { id: string; row: number; floor: number; beds: number; bath: string; tags: string[]; rent: number | null }[];
+  change: { id: string; row: number; floor?: [number, number]; beds?: [number, number]; bath?: [string, string]; tags?: [string[], string[]]; rent?: [number | null, number | null] }[];
   missing: { id: string; taken: number }[];
   unchanged: number;
   problems: { row: number | null; code: string; detail?: string }[];
