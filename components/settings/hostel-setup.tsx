@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -17,10 +17,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useDemo } from "@/lib/store";
 import { useSession } from "@/lib/session";
-import { useBlockName, useFormat } from "@/lib/hooks";
-import { MEALS, cutoffParts, floorsOf } from "@/lib/selectors";
-import { CAPACITY, ROOM_TYPES, addRoom, nextBlockId, removeRoom, setBlocks, setCutoffs, setRents, setRoomType, type BlockSetup } from "@/lib/setup";
-import { hostel, messMenu, rooms, type Gender, type Meal, type RoomType } from "@/data";
+import { useBlockName, useFormat, useRoomKind } from "@/lib/hooks";
+import { MEALS, cutoffParts, floorsOf, hasTag, tagsInUse } from "@/lib/selectors";
+import { BED_COUNTS, MAX_BEDS, addRoom, nextBlockId, removeRoom, setBlocks, setCutoffs, setRates, setRoomBeds, type BlockSetup } from "@/lib/setup";
+import { RoomsFile } from "./rooms-file";
+import { hostel, messMenu, rooms, type Gender, type Meal, type Rates } from "@/data";
 import { cn } from "@/lib/utils";
 
 const SELECT = "h-11 w-full rounded-md border border-input bg-surface px-2.5 text-base md:h-9 md:text-sm focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none disabled:opacity-60";
@@ -36,6 +37,7 @@ function useSetupError() {
     if ((m = msg.match(/block (.+) still has rooms/))) return t("blockHasRooms", { block: m[1] });
     if (/room numbers are up to/.test(msg)) return t("number");
     if (/live demo is shared/.test(msg)) return t("demo");
+    if (/the file has problems/.test(msg)) return t("fileChanged");
     return msg;
   };
 }
@@ -43,10 +45,11 @@ function useSetupError() {
 export function HostelSetup() {
   const t = useTranslations("settings.setup");
   const shared = useSession((s) => s.org?.is_demo ?? false);
+  const org = useSession((s) => s.org);
   return (
     <div className="space-y-5">
       {shared && <p className="rounded-lg border border-line bg-surface-2 px-4 py-3 text-small text-fg-2">{t("demoNote")}</p>}
-      <Rents disabled={shared} />
+      <RateCard key={JSON.stringify(org?.rates ?? null)} disabled={shared} />
       <Blocks disabled={shared} />
       <Rooms disabled={shared} />
       <Cutoffs disabled={shared} />
@@ -55,23 +58,52 @@ export function HostelSetup() {
 }
 
 // ---------------------------------------------------------------------------
-function Rents({ disabled }: { disabled: boolean }) {
-  const t = useTranslations("settings.setup.rents");
-  const tt = useTranslations("roomType");
+// The rate card: what one bed costs a month, by how many beds the room has, and in rooms with a priced tag such as AC
+type CardForm = { beds: Record<string, string>; options: { tag: string; beds: Record<string, string> }[] };
+const MAX_OPTIONS = 6;
+const RUPEES = /^\d{1,7}$/;
+
+function RateCard({ disabled }: { disabled: boolean }) {
+  const t = useTranslations("settings.setup.rates");
+  const kind = useRoomKind();
   const org = useSession((s) => s.org)!;
   const errText = useSetupError();
-  const [form, setForm] = useState<Record<RoomType, string>>(() =>
-    Object.fromEntries(ROOM_TYPES.map((k) => [k, String(org.rent_by_type?.[k] ?? hostel.rentByType[k] ?? 0)])) as Record<RoomType, string>);
+  const saved: Rates = org.rates ?? {
+    beds: { 1: org.rent_by_type?.single ?? 0, 2: org.rent_by_type?.double ?? 0, 3: org.rent_by_type?.triple ?? 0, 6: org.rent_by_type?.six ?? 0 },
+    options: [],
+  };
+  const str = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
+  const [form, setForm] = useState<CardForm>(() => ({ beds: str(saved.beds), options: saved.options.map((o) => ({ tag: o.tag, beds: str(o.beds) })) }));
+  const [newTag, setNewTag] = useState("");
   const [busy, setBusy] = useState(false);
-  const count = (k: RoomType) => rooms.filter((r) => r.type === k).length;
-  const bad = ROOM_TYPES.find((k) => !/^\d{1,7}$/.test(form[k].trim()) || Number(form[k]) > 1000000);
+
+  const inUse = [...new Set(rooms.map((r) => r.capacity))];
+  const sizes = [...new Set([...Object.keys(form.beds).map(Number), ...inUse])].filter((n) => n >= 1 && n <= MAX_BEDS).sort((a, b) => a - b);
+  const roomsOf = (n: number) => rooms.filter((r) => r.capacity === n);
+  const badCell = (v: string | undefined, required: boolean) => (!v?.trim() ? required : !RUPEES.test(v.trim()) || Number(v) > 1000000);
+  const missing = sizes.some((n) => !form.beds[n]?.trim());
+  const invalid = sizes.some((n) => form.beds[n]?.trim() && badCell(form.beds[n], true)) || form.options.some((o) => sizes.some((n) => badCell(o.beds[n], false)));
+  const tag = newTag.trim().replace(/\s+/g, " ");
+  const tagProblem = !tag ? null : tag.length > 24 ? "long" : form.options.some((o) => o.tag.toLowerCase() === tag.toLowerCase()) ? "exists" : form.options.length >= MAX_OPTIONS ? "max" : null;
+  const suggestions = [...new Set(["AC", ...tagsInUse().map((x) => x.tag)])].filter((x) => !form.options.some((o) => o.tag.toLowerCase() === x.toLowerCase())).slice(0, 8);
+
+  const setBase = (n: number, v: string) => setForm((f) => ({ ...f, beds: { ...f.beds, [n]: v.replace(/[^\d]/g, "") } }));
+  const setOpt = (i: number, n: number, v: string) =>
+    setForm((f) => ({ ...f, options: f.options.map((o, j) => (j === i ? { ...o, beds: { ...o.beds, [n]: v.replace(/[^\d]/g, "") } } : o)) }));
+  function addOption(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tag || tagProblem) return;
+    setForm((f) => ({ ...f, options: [...f.options, { tag, beds: {} }] }));
+    setNewTag("");
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (bad) return;
+    if (missing || invalid) return;
+    const num = (o: Record<string, string>) => Object.fromEntries(sizes.filter((n) => o[n]?.trim()).map((n) => [String(n), Number(o[n])]));
     setBusy(true);
     try {
-      await setRents(org.id, Object.fromEntries(ROOM_TYPES.map((k) => [k, Number(form[k])])) as Record<RoomType, number>);
+      await setRates(org.id, { beds: num(form.beds), options: form.options.map((o) => ({ tag: o.tag, beds: num(o.beds) })) });
       toast(t("saved"));
     } catch (err) {
       toast.error(errText(err));
@@ -80,18 +112,84 @@ function Rents({ disabled }: { disabled: boolean }) {
     }
   }
 
+  const cell = "h-11 w-24 rounded-md border border-input bg-surface px-2.5 text-base tnum md:h-9 md:text-sm focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none disabled:opacity-60 aria-invalid:border-danger";
   return (
     <Card>
       <CardHeader title={t("title")} meta={t("body")} />
-      <form onSubmit={save} className="grid gap-4 px-5 pb-5 sm:grid-cols-2">
-        {ROOM_TYPES.map((k) => (
-          <Field key={k} id={`rent-${k}`} label={t("label", { type: tt(k), n: count(k) })} value={form[k]} inputMode="numeric" disabled={disabled}
-            onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value.replace(/[^\d]/g, "") }))}
-            error={bad === k ? t("invalid") : undefined} />
-        ))}
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="primary" loading={busy} disabled={disabled || !!bad}>{t("save")}</Button>
+      <form onSubmit={save} className="space-y-4 px-5 pb-5">
+        <div className="-mx-1 overflow-x-auto px-1">
+          <table className="min-w-max border-separate border-spacing-x-0 border-spacing-y-1 text-sm">
+            <caption className="pb-1 text-left text-xs text-fg-3">{t("unit")}</caption>
+            <thead>
+              <tr className="text-left text-xs font-medium text-fg-2">
+                <th scope="col" className="py-1 pr-6 font-medium">{t("size")}</th>
+                <th scope="col" className="py-1 pr-3 font-medium">{t("standard")}</th>
+                {form.options.map((o, i) => (
+                  <th key={o.tag} scope="col" className="py-1 pr-3 font-medium">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-brand-tint py-0.5 pr-0.5 pl-2 text-brand-tint-fg">
+                      {o.tag}
+                      <button type="button" disabled={disabled} onClick={() => setForm((f) => ({ ...f, options: f.options.filter((_, j) => j !== i) }))}
+                        aria-label={t("removeOption", { tag: o.tag })} className="grid size-6 place-items-center rounded-sm hover:bg-brand/15">
+                        <X className="size-3.5" aria-hidden />
+                      </button>
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sizes.map((n) => {
+                const here = roomsOf(n);
+                const size = kind({ capacity: n });
+                return (
+                  <tr key={n}>
+                    <th scope="row" className="min-w-28 py-1 pr-6 text-left align-top font-normal">
+                      <span className="flex items-center gap-1 text-sm font-medium text-fg">
+                        {size}
+                        {here.length === 0 && (
+                          <button type="button" disabled={disabled} onClick={() => setForm((f) => { const beds = { ...f.beds }; delete beds[n]; return { ...f, beds }; })}
+                            aria-label={t("removeSize", { size })} className="grid size-6 place-items-center rounded-sm text-fg-3 hover:bg-surface-2 hover:text-fg">
+                            <X className="size-3.5" aria-hidden />
+                          </button>
+                        )}
+                      </span>
+                      <span className="block text-xs text-fg-3">{t("roomsN", { n: here.length })}</span>
+                    </th>
+                    <td className="py-1 pr-3 align-top">
+                      <input className={cell} inputMode="numeric" value={form.beds[n] ?? ""} disabled={disabled} aria-label={t("cellStandard", { size })}
+                        aria-invalid={badCell(form.beds[n], true) || undefined} onChange={(e) => setBase(n, e.target.value)} />
+                    </td>
+                    {form.options.map((o, i) => (
+                      <td key={o.tag} className="py-1 pr-3 align-top">
+                        <input className={cell} inputMode="numeric" value={o.beds[n] ?? ""} placeholder={form.beds[n] ?? ""} disabled={disabled}
+                          aria-label={t("cellOption", { size, tag: o.tag })} aria-invalid={badCell(o.beds[n], false) || undefined} onChange={(e) => setOpt(i, n, e.target.value)} />
+                        <span className="block pt-0.5 text-xs text-fg-3">{t("taggedN", { n: here.filter((r) => hasTag(r, o.tag)).length })}</span>
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
+        {sizes.length === 0 && <p className="text-small text-fg-3">{t("noRooms")}</p>}
+        {(missing || invalid) && <p className="text-small text-danger-fg" role="alert">{missing ? t("missing") : t("invalid")}</p>}
+        {form.options.length > 1 && <p className="text-small text-fg-3">{t("both")}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" variant="primary" loading={busy} disabled={disabled || missing || invalid}>{t("save")}</Button>
+        </div>
+      </form>
+      <form onSubmit={addOption} className="mx-5 mb-5 grid gap-1.5 rounded-lg bg-surface-2/60 p-4">
+        <Label htmlFor="rate-option">{t("addOption")}</Label>
+        <div className="flex flex-wrap gap-2">
+          <input id="rate-option" list="rate-option-tags" className={cn(SELECT, "w-40")} placeholder={t("optionPlaceholder")} maxLength={24} value={newTag} disabled={disabled}
+            onChange={(e) => setNewTag(e.target.value)} aria-describedby="rate-option-hint" aria-invalid={!!tagProblem || undefined} />
+          <datalist id="rate-option-tags">{suggestions.map((x) => <option key={x} value={x} />)}</datalist>
+          <Button type="submit" variant="secondary" disabled={disabled || !tag || !!tagProblem}><Plus /> {t("add")}</Button>
+        </div>
+        <p id="rate-option-hint" className={cn("text-xs", tagProblem ? "text-danger-fg" : "text-fg-3")}>
+          {tagProblem === "exists" ? t("optionExists") : tagProblem === "max" ? t("optionMax", { n: MAX_OPTIONS }) : tagProblem === "long" ? t("optionLong") : t("optionHint")}
+        </p>
       </form>
     </Card>
   );
@@ -187,7 +285,6 @@ function Blocks({ disabled }: { disabled: boolean }) {
 // ---------------------------------------------------------------------------
 function Rooms({ disabled }: { disabled: boolean }) {
   const t = useTranslations("settings.setup.rooms");
-  const tt = useTranslations("roomType");
   const f = useFormat();
   const blockName = useBlockName();
   const orgId = useSession((s) => s.org?.id)!;
@@ -202,7 +299,7 @@ function Rooms({ disabled }: { disabled: boolean }) {
   const floor = floors.includes(floorPick) ? floorPick : floors[0];
   const [busy, setBusy] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ floor: string; number: string; type: RoomType }>({ floor: String(floor), number: "", type: "double" });
+  const [draft, setDraft] = useState<{ floor: string; number: string; beds: number }>({ floor: String(floor), number: "", beds: 2 });
 
   const taken = useMemo(() => {
     const live = new Set(residents.filter((r) => r.status !== "checked_out").map((r) => r.bedId));
@@ -266,12 +363,12 @@ function Rooms({ disabled }: { disabled: boolean }) {
               const used = taken[r.id] ?? 0;
               return (
                 <li key={r.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[4.5rem_11rem_1fr_auto]">
-                  <span className="font-mono text-sm font-medium text-fg">{r.id}</span>
-                  <select aria-label={t("typeOf", { room: r.id })} className={cn(SELECT, "col-span-2 row-start-2 sm:col-span-1 sm:row-start-1")} value={r.type} disabled={disabled || busy !== null}
-                    onChange={(e) => { const type = e.target.value as RoomType; run(r.id, () => setRoomType(orgId, r.id, type), t("changed", { room: r.id, type: tt(type) })); }}>
-                    {ROOM_TYPES.map((k) => <option key={k} value={k}>{tt(k)} · {t("bedsN", { n: CAPACITY[k] })}</option>)}
+                  <span className="col-start-1 row-start-1 font-mono text-sm font-medium text-fg">{r.id}</span>
+                  <select aria-label={t("typeOf", { room: r.id })} className={cn(SELECT, "col-span-2 row-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-1")} value={r.capacity} disabled={disabled || busy !== null}
+                    onChange={(e) => { const n = Number(e.target.value); run(r.id, () => setRoomBeds(orgId, r.id, n), t("changed", { room: r.id, n })); }}>
+                    {BED_COUNTS.map((n) => <option key={n} value={n}>{t("bedsN", { n })}</option>)}
                   </select>
-                  <span className="col-span-2 row-start-3 min-w-0 text-small text-fg-3 sm:col-span-1 sm:row-start-1">{t("usage", { taken: used, beds: r.capacity })} · {f.inr(r.rent)}</span>
+                  <span className="col-span-2 row-start-3 min-w-0 text-small text-fg-3 sm:col-span-1 sm:col-start-3 sm:row-start-1">{t("usage", { taken: used, beds: r.capacity })} · {t("perBed", { amount: f.inr(r.rent) })}</span>
                   <Button type="button" variant="quiet" size="icon" className="col-start-2 row-start-1 sm:col-start-4" aria-label={used ? t("removeTaken", { room: r.id }) : t("remove", { room: r.id })} title={used ? t("removeTaken", { room: r.id }) : undefined}
                     disabled={disabled || used > 0 || busy !== null} onClick={() => setConfirm(r.id)}>
                     <Trash2 />
@@ -286,7 +383,7 @@ function Rooms({ disabled }: { disabled: boolean }) {
           onSubmit={(e) => {
             e.preventDefault();
             if (draftBad) return;
-            run("add", () => addRoom(orgId, { block, floor: draftFloor, number: draftNumber, type: draft.type }), t("added", { room: `${block}-${draftNumber}` }))
+            run("add", () => addRoom(orgId, { block, floor: draftFloor, number: draftNumber, beds: draft.beds }), t("added", { room: `${block}-${draftNumber}` }))
               .then((ok) => { if (ok) { setFloor(draftFloor); setDraft((d) => ({ ...d, number: "" })); } });
           }}>
           <Field id="rm-floor" label={t("floor")} inputMode="numeric" value={draft.floor} disabled={disabled}
@@ -296,13 +393,14 @@ function Rooms({ disabled }: { disabled: boolean }) {
             error={draft.number && draftBad === "number" ? t("numberHint") : draft.number && draftBad === "exists" ? t("exists") : draftBad === "floor" && draft.floor ? t("floorHint") : undefined} />
           <div className="space-y-1.5">
             <Label htmlFor="rm-type">{t("type")}</Label>
-            <select id="rm-type" className={SELECT} value={draft.type} disabled={disabled} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value as RoomType }))}>
-              {ROOM_TYPES.map((k) => <option key={k} value={k}>{tt(k)} · {t("bedsN", { n: CAPACITY[k] })}</option>)}
+            <select id="rm-type" className={SELECT} value={draft.beds} disabled={disabled} onChange={(e) => setDraft((d) => ({ ...d, beds: Number(e.target.value) }))}>
+              {BED_COUNTS.map((n) => <option key={n} value={n}>{t("bedsN", { n })}</option>)}
             </select>
           </div>
           <Button type="submit" variant="primary" loading={busy === "add"} disabled={disabled || !!draftBad || busy !== null}><Plus /> {t("add")}</Button>
         </form>
         <p className="text-small text-fg-3">{t("note")}</p>
+        <RoomsFile disabled={disabled} errText={errText} />
       </div>
 
       <AlertDialog open={!!confirm} onOpenChange={(v) => !v && setConfirm(null)}>

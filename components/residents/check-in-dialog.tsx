@@ -17,7 +17,7 @@ import { useUI } from "@/components/shell/ui-store";
 import { useDemo } from "@/lib/store";
 import { useIsSample, useSession } from "@/lib/session";
 import { whatsappSettings } from "@/lib/whatsapp";
-import { useFormat } from "@/lib/hooks";
+import { useFormat, useRoomKind } from "@/lib/hooks";
 import { roomById, daysInMonth } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { demo } from "@/config/demo";
@@ -44,7 +44,7 @@ function indianMobile(raw: string) {
 
 export function CheckInDialog() {
   const t = useTranslations("checkin");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const f = useFormat();
   const router = useRouter();
   const { open, bedId } = useUI((s) => s.checkIn);
@@ -312,7 +312,7 @@ export function CheckInDialog() {
                           <input type="radio" name="bed" value={b.id} checked={checked} onChange={() => setBed(b.id)} className="mt-1 accent-[var(--brand)]" />
                           <div className="min-w-0 flex-1">
                             <p className="flex items-center gap-2 text-sm font-medium text-fg"><span className="font-mono">{b.id}</span>{i === 0 && <Badge variant="brand">{t("bed.best")}</Badge>}</p>
-                            <p className="mt-0.5 text-xs text-fg-2">{tr(rm.type)} · {f.inr(rm.rent)} · {t("bed.mates", { count: mates.length })}{rm.tags?.length ? ` · ${rm.tags.join(", ")}` : ""}</p>
+                            <p className="mt-0.5 text-xs text-fg-2">{kind(rm)} · {f.inr(rm.rent)} · {t("bed.mates", { count: mates.length })}{rm.tags?.length ? ` · ${rm.tags.join(", ")}` : ""}</p>
                             {mates.length > 0 && <p className="mt-1 truncate text-xs text-fg-3">{mates.map((m) => m.institution.split(" · ")[1] ?? m.institution).slice(0, 2).join(", ")}</p>}
                           </div>
                         </label>
@@ -329,7 +329,7 @@ export function CheckInDialog() {
                       <BedDouble className="size-5 text-fg-3" aria-hidden />
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-fg">{form.name} → <span className="font-mono">{bed}</span></p>
-                        <p className="text-xs text-fg-2">{tr(room.type)} · {t("confirm.from", { date: f.date(today) })}</p>
+                        <p className="text-xs text-fg-2">{kind(room)} · {t("confirm.from", { date: f.date(today) })}</p>
                       </div>
                     </div>
                     <dl className="divide-y divide-line text-sm">

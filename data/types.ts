@@ -3,7 +3,7 @@
 /** A block's letter, A to Z (the owner adds blocks in Settings → Hostel setup). */
 export type BlockId = string;
 export type Gender = "M" | "F";
-export type RoomType = "single" | "double" | "triple" | "six";
+export type RoomType = "single" | "double" | "triple" | "six" | "shared";
 export type BedStatus = "occupied" | "vacant" | "reserved" | "maintenance";
 export type Meal = "breakfast" | "lunch" | "snacks" | "dinner";
 export type LunchSpot = "institute" | "hostel";
@@ -35,7 +35,7 @@ export interface Hostel {
   owner: { name: string; phone: string };
   wardenId: string;
   blocks: Block[];
-  rentByType: Record<RoomType, number>;
+  rentByType: Record<string, number>;
   messFee: number;
   deposit: number;
   dueDay: number;
@@ -43,6 +43,10 @@ export interface Hostel {
   today: ISODate;
   months: string[];
 }
+
+/** The rate card (db/migrations/019): rent per bed by how many beds a room has, and the rent per bed in rooms with a
+ * priced tag such as AC. Keys are bed counts, "1" to "20". */
+export interface Rates { beds: Record<string, number>; options: { tag: string; beds: Record<string, number> }[] }
 
 export interface Room {
   id: string; // A-207

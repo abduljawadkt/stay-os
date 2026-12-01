@@ -9,6 +9,7 @@ import { nowISO, nowMs, todayISO } from "./clock";
 import { roomById, rebates, daysInMonth, addDays, MEALS, blockOfBed, mealPlace } from "./selectors";
 import { demo } from "@/config/demo";
 import { staff as staffList } from "@/data";
+import { roomKindEn } from "./format";
 
 export type Role = "owner" | "warden" | "resident" | "parent";
 
@@ -230,7 +231,7 @@ export const useDemo = create<DemoState>()(
           if (r.status === "checked_out") continue;
           if (r.checkOutDate && r.checkOutDate < monthStart) continue;
           const room = roomById[s.beds.find((b) => b.id === r.bedId)!.roomId];
-          const lines: Invoice["lines"] = [{ kind: "rent", label: `Rent · ${room.type}`, amount: room.rent }];
+          const lines: Invoice["lines"] = [{ kind: "rent", label: `Rent · ${roomKindEn(room.capacity)}`, amount: room.rent }];
           if (r.messPlan) lines.push({ kind: "mess", label: "Mess", amount: hostel.messFee });
           const rb = rebateBy.get(r.id);
           if (rb && r.messPlan) lines.push({ kind: "rebate", label: `Mess rebate · ${rb.days} days away in ${MONTH_NAME(demo.currentMonth)}`, amount: -rb.amount });

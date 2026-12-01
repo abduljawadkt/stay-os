@@ -11,6 +11,7 @@ import { brand } from "@/config/brand";
 import { initials } from "@/lib/format";
 import { roomById, curfewLabel } from "@/lib/selectors";
 import { useIsSample } from "@/lib/session";
+import { roomKindEn } from "@/lib/format";
 
 export type DocKind = "police" | "aadhaar" | "agreement" | "id";
 
@@ -117,7 +118,7 @@ function PoliceForm({ r }: { r: Resident }) {
       </div>
       <h3 className="mt-5 text-[12px] font-semibold tracking-wide uppercase">3. Stay details</h3>
       <div className="grid grid-cols-2 gap-x-8">
-        <Field label="Room / bed" value={`${r.bedId} (${room.type === "six" ? "6-bed" : room.type} room)`} mono />
+        <Field label="Room / bed" value={`${r.bedId} (${roomKindEn(room.capacity)} room)`} mono />
         <Field label="Date of occupancy" value={f.date(r.checkInDate)} />
         <Field label="Emergency contact" value={`${r.parent.name}, ${r.parent.phone}`} />
         <Field label="Purpose of stay" value={r.occupation === "student" ? "Studies" : "Employment"} />
@@ -172,7 +173,7 @@ function Agreement({ r }: { r: Resident }) {
       <h2 className="text-center text-[18px] font-semibold">Residence agreement</h2>
       <p className="mt-6">This agreement is made on {f.date(r.checkInDate)} between <b>{hostel.name}</b>, {hostel.address} (&ldquo;the hostel&rdquo;), and <b>{r.name}</b> (&ldquo;the resident&rdquo;).</p>
       <ol className="mt-4 list-decimal space-y-2 pl-5">
-        <li>The resident is allotted bed {r.bedId} in a {room.type === "six" ? "6-bed" : room.type} room at {f.inr(room.rent)} per month{r.messPlan ? `, with mess at ${f.inr(hostel.messFee)} per month` : ""}.</li>
+        <li>The resident is allotted bed {r.bedId} in a {roomKindEn(room.capacity)} room at {f.inr(room.rent)} per month{r.messPlan ? `, with mess at ${f.inr(hostel.messFee)} per month` : ""}.</li>
         <li>Rent is due by the {ordinal(hostel.dueDay)} of every month. Invoices and UPI payment links are sent in the StayOS app.</li>
         <li>A refundable deposit of {f.inr(hostel.deposit)} is held and returned within 15 days of check-out, less any dues.</li>
         <li>Mess meals can be skipped in the app before the cut-off time.{sample ? " A rebate of ₹70 a day applies when away three or more days in a row." : ""}</li>

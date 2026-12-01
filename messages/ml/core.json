@@ -25,6 +25,7 @@
   "channel": { "whatsapp": "വാട്സ്ആപ്പ്", "app": "ആപ്പ്", "walk_in": "നേരിട്ട്" },
   "leaveStatus": { "awaiting_parent": "രക്ഷിതാവിന്റെ മറുപടി കാത്ത്", "approved": "അംഗീകരിച്ചു", "rejected": "നിരസിച്ചു", "cancelled": "റദ്ദാക്കി" },
   "roomType": { "single": "സിംഗിൾ", "double": "ഡബിൾ", "triple": "ട്രിപ്പിൾ", "six": "6 കിടക്ക" },
+  "roomSize": "{n, plural, =1 {സിംഗിൾ} =2 {ഡബിൾ} =3 {ട്രിപ്പിൾ} other {# കിടക്ക}}",
   "meals": { "breakfast": "പ്രഭാതഭക്ഷണം", "lunch": "ഉച്ചഭക്ഷണം", "snacks": "ചായ, പലഹാരം", "dinner": "അത്താഴം" },
   "bedStatus": { "occupied": "താമസമുണ്ട്", "vacant": "ഒഴിവ്", "reserved": "ബുക്ക് ചെയ്തത്", "maintenance": "അറ്റകുറ്റപ്പണി" },
   "blockGender": { "M": "പുരുഷന്മാർ", "F": "സ്ത്രീകൾ" },

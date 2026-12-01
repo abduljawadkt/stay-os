@@ -2,7 +2,7 @@
 import {
   hostel, rooms, messMenu, staff as staffList,
   type Bed, type Complaint, type Expense, type ExpenseCategory, type GateEvent, type Invoice, type LeaveRequest,
-  type Meal, type MealOptOut, type MealPlace, type PlaceMeal, type Resident, type Room, type Staff,
+  type Meal, type MealOptOut, type MealPlace, type PlaceMeal, type Rates, type Resident, type Room, type Staff,
 } from "@/data";
 
 export const MEALS: Meal[] = ["breakfast", "lunch", "snacks", "dinner"];
@@ -27,6 +27,21 @@ export function tagsInUse() {
   const n = new Map<string, number>();
   for (const r of rooms) for (const tag of r.tags ?? []) n.set(tag, (n.get(tag) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, count }));
+}
+/** The rate card's rent per bed for a room size, or the nearest size's (the smaller on a tie), as the database does. */
+function rateFor(beds: Record<string, number>, n: number) {
+  if (beds[n] !== undefined) return beds[n];
+  const near = Object.keys(beds).map(Number).filter((k) => k >= 1).sort((a, b) => Math.abs(a - n) - Math.abs(b - n) || a - b)[0];
+  return near === undefined ? 0 : beds[near];
+}
+/** Rent for one bed in a room of this size with these tags (app.bed_rent, db/migrations/019). */
+export function bedRent(rates: Rates | undefined, beds: number, tags: string[]) {
+  if (!rates) return null;
+  const base = rateFor(rates.beds ?? {}, beds);
+  const extra = (rates.options ?? [])
+    .filter((o) => tags.some((x) => x.toLowerCase() === o.tag.toLowerCase()) && o.beds?.[beds] !== undefined)
+    .reduce((a, o) => a + (o.beds[beds] - base), 0);
+  return Math.max(base + extra, 0);
 }
 export const hasTag = (room: Room, tag: string) => (room.tags ?? []).some((x) => x.toLowerCase() === tag.toLowerCase());
 

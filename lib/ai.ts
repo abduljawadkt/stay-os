@@ -11,7 +11,7 @@ export type Intent =
 
 export type Answer =
   | { intent: "dues"; total: number; count: number; rows: { name: string; bed: string; amount: number; days: number }[]; invoiceIds: string[]; remindCount: number }
-  | { intent: "vacant"; block: BlockId; floor: number | null; rows: { bed: string; type: string; rent: number }[] }
+  | { intent: "vacant"; block: BlockId; floor: number | null; rows: { bed: string; type: string; beds: number; rent: number }[] }
   | { intent: "profit"; month: string; revenue: number; expenses: number; net: number; margin: number; prevNet: number }
   | { intent: "waste"; amount: number; meals: number; rebateTotal: number; rebateCount: number; year: number }
   | { intent: "late"; rows: { name: string; bed: string; time: string; mins: number }[] }
@@ -81,7 +81,7 @@ export function answer(intent: Intent, q: string, s: DemoState, nowIso: string):
       const { block, floor } = parseBlockFloor(q);
       const rows = s.beds
         .filter((b) => b.status === "vacant" && b.block === block && (floor === null || b.floor === floor))
-        .map((b) => ({ bed: b.id, type: roomById[b.roomId].type, rent: roomById[b.roomId].rent }));
+        .map((b) => ({ bed: b.id, type: roomById[b.roomId].type, beds: roomById[b.roomId].capacity, rent: roomById[b.roomId].rent }));
       return { intent, block, floor, rows };
     }
     case "profit": {

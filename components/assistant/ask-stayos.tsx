@@ -291,7 +291,7 @@ function AnswerBody({ a, lang }: { a: Answer; lang: "en" | "ml" }) {
       return (
         <>
           <Line>{a.rows.length ? tl("vacant.head", { count: a.rows.length, block: a.block, floor: a.floor ?? 0, hasFloor: a.floor ? "yes" : "no" }) : tl("vacant.none", { block: a.block, floor: a.floor ?? 0, hasFloor: a.floor ? "yes" : "no" })}</Line>
-          {a.rows.length > 0 && <Block><Rows rows={a.rows.slice(0, 8).map((r) => ({ left: <span className="font-mono">{r.bed}</span>, mid: tl(`roomType.${r.type}`), right: tl("perMonth", { amount: inr(r.rent) }) }))} /></Block>}
+          {a.rows.length > 0 && <Block><Rows rows={a.rows.slice(0, 8).map((r) => ({ left: <span className="font-mono">{r.bed}</span>, mid: tl("roomSize", { n: r.beds }), right: tl("perMonth", { amount: inr(r.rent) }) }))} /></Block>}
           <Actions>
             <Button variant="primary" size="sm" onClick={() => actions.go(`/dashboard/rooms/?block=${a.block}&floor=${a.floor ?? 1}`)}>{tl("vacant.action")}</Button>
             {a.rows[0] && <Button variant="quiet" size="sm" onClick={() => { setAiOpen(false); openCheckIn(a.rows[0].bed); }}>{tl("vacant.checkin", { bed: a.rows[0].bed })}</Button>}

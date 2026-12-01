@@ -3,6 +3,8 @@ const TZ = "Asia/Kolkata";
 
 const inrFmt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 export const num = (n: number) => inrFmt.format(Math.round(n));
+/** A room by its bed count, in English for bills and letters: single, double, triple, 4-bed… */
+export const roomKindEn = (beds: number) => (beds === 1 ? "single" : beds === 2 ? "double" : beds === 3 ? "triple" : `${beds}-bed`);
 export function inr(n: number) {
   const s = inrFmt.format(Math.abs(Math.round(n)));
   return n < 0 ? `−₹${s}` : `₹${s}`;

@@ -25,6 +25,7 @@
   "channel": { "whatsapp": "WhatsApp", "app": "App", "walk_in": "Walk-in" },
   "leaveStatus": { "awaiting_parent": "Awaiting parent", "approved": "Approved", "rejected": "Rejected", "cancelled": "Cancelled" },
   "roomType": { "single": "Single", "double": "Double", "triple": "Triple", "six": "6-bed" },
+  "roomSize": "{n, plural, =1 {Single} =2 {Double} =3 {Triple} other {#-bed}}",
   "meals": { "breakfast": "Breakfast", "lunch": "Lunch", "snacks": "Snacks", "dinner": "Dinner" },
   "bedStatus": { "occupied": "Occupied", "vacant": "Vacant", "reserved": "Reserved", "maintenance": "Maintenance" },
   "blockGender": { "M": "Men", "F": "Women" },

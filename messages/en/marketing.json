@@ -177,7 +177,7 @@
         },
         {
           "q": "Can I move from my register or Excel?",
-          "a": "Yes. Start empty, add rooms by block and floor, then add residents. Bulk import from Excel is on the way."
+          "a": "Yes. Put your rooms in a spreadsheet and upload it as a CSV file, or add them block by block, then add residents. Importing residents from Excel is on the way."
         }
       ]
     }
@@ -201,15 +201,34 @@
         "exists": "Room {room} is already there.",
         "blockHasRooms": "Block {block} still has rooms. Remove its rooms first.",
         "number": "Room numbers are up to 6 letters or digits, like 105.",
-        "demo": "The live demo's setup can't be changed. Your own hostel's can."
+        "demo": "The live demo's setup can't be changed. Your own hostel's can.",
+        "fileChanged": "The rooms changed while you were looking. Upload the file again to see the changes as they are now."
       },
-      "rents": {
-        "title": "Rent by room type",
-        "body": "Monthly rent for each kind of room. Every room of that type follows. Bills already raised stay as they are; the new rent is on the next bill.",
-        "label": "{type} (₹ a month) · {n, plural, =0 {no rooms} one {# room} other {# rooms}}",
-        "invalid": "Enter a whole number of rupees, up to 10,00,000.",
-        "save": "Save rents",
-        "saved": "Rents saved. New bills use them."
+      "rates": {
+        "title": "Rent per bed",
+        "body": "What each person pays a month, by how many beds their room has. Rooms with a priced tag, like AC, charge that tag's rate instead. Every room follows; bills already raised stay as they are.",
+        "unit": "₹ a month for each bed",
+        "size": "Room",
+        "standard": "Standard",
+        "roomsN": "{n, plural, =0 {no rooms} one {# room} other {# rooms}}",
+        "taggedN": "{n, plural, =0 {no rooms} one {# room} other {# rooms}}",
+        "cellStandard": "{size}: standard rent per bed",
+        "cellOption": "{size}: rent per bed with {tag}",
+        "removeSize": "Take {size} off the card",
+        "removeOption": "Remove the {tag} rate",
+        "addOption": "Add a rate for a tag, like AC",
+        "optionPlaceholder": "AC",
+        "add": "Add",
+        "optionHint": "Rooms with this tag charge its rate. Leave a box empty where the tag doesn't change the rent.",
+        "optionExists": "That tag already has a rate",
+        "optionMax": "Up to {n} tags can have their own rate",
+        "optionLong": "A tag is up to 24 characters",
+        "invalid": "Enter whole rupees, up to 10,00,000",
+        "missing": "Enter the standard rent for every room size",
+        "both": "A room with two priced tags pays the standard rent plus both differences.",
+        "noRooms": "Room sizes appear here as rooms are added.",
+        "save": "Save rates",
+        "saved": "Rates saved. Every room follows, and new bills use them."
       },
       "blocks": {
         "title": "Blocks",
@@ -235,25 +254,92 @@
         "floor": "Floor",
         "floorN": "Floor {n}",
         "empty": "No rooms on this floor yet. Add one below.",
-        "typeOf": "Room {room}: how many share it",
+        "typeOf": "Room {room}: how many beds",
         "bedsN": "{n, plural, one {# bed} other {# beds}}",
         "usage": "{taken} of {beds} taken",
         "remove": "Remove room {room}",
         "removeTaken": "Room {room} has people in it. Move them first to remove it.",
-        "changed": "Room {room} is now {type}",
+        "changed": "Room {room} now has {n, plural, one {# bed} other {# beds}}",
         "number": "Room number",
-        "type": "Sharing",
+        "type": "Beds",
         "numberHint": "Up to 6 letters or digits, like 105",
         "exists": "That room is already there",
         "floorHint": "Floors 1 to 20",
         "add": "Add room",
         "added": "Room {room} added",
-        "note": "A room's rent comes from its type, above. A bed someone sleeps in can't be taken away: move the resident first.",
+        "note": "A room's rent per bed comes from the rate card above. A bed someone sleeps in can't be taken away: move the resident first.",
         "confirmTitle": "Remove room {room}?",
         "confirmBody": "{beds, plural, one {Its bed goes} other {Its # beds go}} too. Past residents' records stay.",
         "cancel": "Cancel",
         "confirm": "Remove room",
-        "removed": "Room {room} removed"
+        "removed": "Room {room} removed",
+        "file": {
+          "title": "Many rooms at once",
+          "body": "Download the rooms as a spreadsheet, change lines or add new ones in Excel or Google Sheets, then upload it. You see every change before anything is saved.",
+          "download": "Download rooms (CSV)",
+          "upload": "Upload a CSV file",
+          "columns": "Columns: Block (its letter or name), Floor, Room, Beds (1 to 20), Bathroom (attached or common) and Tags. Rent per bed comes from the rate card.",
+          "bad": {
+            "excel": "That's an Excel file. In Excel choose File → Save a copy → CSV, then upload that file.",
+            "big": "That file is too big. A rooms file is a CSV of up to 1 MB.",
+            "empty": "There are no rooms in the file. Keep the first line with the column names and put one room on each line below it.",
+            "columns": "The file needs these columns: {cols}. Download the rooms to see how it is laid out.",
+            "many": "The file has {n} rooms. Up to {max} can be uploaded at once."
+          },
+          "reviewTitle": "Check the changes",
+          "reviewBody": "From {file}. Nothing is saved until you apply.",
+          "summary": "What the file changes",
+          "sum": {
+            "add": "{n, plural, one {# room to add} other {# rooms to add}}",
+            "change": "{n, plural, one {# room to change} other {# rooms to change}}",
+            "remove": "{n, plural, one {# room to remove} other {# rooms to remove}}",
+            "same": "{n, plural, one {# room stays as it is} other {# rooms stay as they are}}"
+          },
+          "nothing": "The file matches the hostel. There's nothing to change.",
+          "removeMissing": "Also remove the {n, plural, one {room} other {# rooms}} that {n, plural, one {isn't} other {aren't}} in the file",
+          "keepNote": "Left unticked, rooms that aren't in the file stay as they are.",
+          "problemsTitle": "Fix {n, plural, one {this line} other {these # lines}} in the file and upload it again",
+          "line": "Line {n}",
+          "problem": {
+            "line": "This line can't be read.",
+            "block": "There's no block “{detail}”. Use a block's letter or name, or add the block above first.",
+            "floor": "The floor “{detail}” should be a number from 1 to 20.",
+            "number": "The room number “{detail}” should be up to 6 letters or digits, like 105.",
+            "beds": "Beds should be a number from 1 to 20, not “{detail}”.",
+            "bath": "Bathroom should be attached or common, not “{detail}”.",
+            "tags_list": "The tags can't be read.",
+            "tags_text": "The tags can't be read.",
+            "tags_hidden": "A tag has hidden characters in it.",
+            "tags_long": "The tag “{detail}” is longer than 24 characters.",
+            "tags_many": "A room can have up to 8 tags.",
+            "twice": "Room {detail} is on an earlier line too.",
+            "taken": "Bed {detail} has someone in it, so the room can't have fewer beds. Move them first.",
+            "remove_taken": "Room {detail} has people in it, so it can't be removed. Move them first, or keep the room in the file.",
+            "other": "Something is wrong here ({detail})."
+          },
+          "details": "See each room",
+          "more": "and {n} more",
+          "listAdd": "New",
+          "listChange": "Changed",
+          "listRemove": "Removed",
+          "floorN": "floor {n}",
+          "bedsN": "{n, plural, one {# bed} other {# beds}}",
+          "bath": {
+            "attached": "attached bathroom",
+            "common": "common bathroom"
+          },
+          "noTags": "no tags",
+          "ch": {
+            "beds": "{from} → {to} beds",
+            "floor": "floor {from} → {to}",
+            "bath": "{from} → {to}",
+            "tags": "tags {from} → {to}"
+          },
+          "apply": "Apply {n, plural, one {# change} other {# changes}}",
+          "cancel": "Cancel",
+          "applied": "Rooms updated: {added} added, {changed} changed, {removed} removed"
+        },
+        "perBed": "{amount} a bed"
       },
       "cutoffs": {
         "title": "Meal cut-off times",

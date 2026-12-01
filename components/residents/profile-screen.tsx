@@ -22,7 +22,7 @@ import { DocumentViewer, type DocKind } from "./documents";
 import { useDemo } from "@/lib/store";
 import { useIsSample } from "@/lib/session";
 import { useUI } from "@/components/shell/ui-store";
-import { useFormat, useScreenState } from "@/lib/hooks";
+import { useFormat, useScreenState, useRoomKind } from "@/lib/hooks";
 import { roomById } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { brand } from "@/config/brand";
@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 
 export function ProfileScreen() {
   const t = useTranslations("profile");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const trel = useTranslations("relation");
   const tm = useTranslations("method");
   const f = useFormat();
@@ -141,7 +141,7 @@ export function ProfileScreen() {
                     </div>
                   </Card>
                   <Card>
-                    <CardHeader title={t("room", { room: room.id })} meta={`${tr(room.type)} · ${f.inr(room.rent)}`} />
+                    <CardHeader title={t("room", { room: room.id })} meta={`${kind(room)} · ${f.inr(room.rent)}`} />
                     <ul className="space-y-2 px-5 pb-5">
                       {roommates.length === 0 ? <li className="text-small text-fg-2">{t("noRoommates")}</li> : roommates.map((m) => (
                         <li key={m.id}>

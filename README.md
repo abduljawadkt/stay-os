@@ -75,8 +75,8 @@ All hostels send from one StayOS WhatsApp number through Meta's WhatsApp Cloud A
 
 ## Hostel setup
 
-Owners change what was fixed when the hostel was created in **Settings → Hostel setup**: rent for each room type (every
-room of that type follows; bills already raised don't change), blocks (name, men or women, gate time, adding blocks),
+Owners change what was fixed when the hostel was created in **Settings → Hostel setup**: the rate card (rent per bed,
+below), blocks (name, men or women, gate time, adding blocks),
 rooms and beds (add a room, change how many share it, remove an empty one), and the meal cut-off times residents see.
 Each change goes through an owner-only database function (`db/migrations/016`) that refuses anything unsafe, such as
 taking away a bed someone sleeps in, and tells every open device to load the hostel again. The shared live demo shows
@@ -85,6 +85,17 @@ it read-only. `npm run db:check` tests it on a temporary hostel.
 Rooms can carry **tags** (AC, Balcony…), up to 8 each, which the owner or a warden adds from a room's tag button on the
 Rooms screen. They show on the room and in the check-in bed list, and the Rooms screen filters by them, with how many
 matching rooms and free beds each block and floor has (`db/migrations/017`).
+
+Many rooms can be changed at once from a **spreadsheet**: in Hostel setup the owner downloads the rooms as a CSV file
+(Block, Floor, Room, Beds, Bathroom, Tags), changes or adds lines in Excel or Google Sheets, and uploads it. StayOS lists
+every problem with its line number, shows what would be added, changed and (only if the owner ticks it) removed, and
+applies it all at once or not at all, with the same rules as one room at a time (`db/migrations/018`, `lib/rooms-csv.ts`).
+
+A room has **1 to 20 beds**, and rent is **per bed**: everyone in a room pays their bed's rent. The owner's rate card sets
+the rent per bed for each room size (single, double, 4-bed…) and can add a rate for a tag such as **AC**: rooms with that
+tag charge the AC rate for their size. A room with two priced tags pays the standard rent plus both differences, and a
+new room size starts at the nearest size's rate. Each room's rent is worked out again whenever the card, its beds or its
+tags change; bills already raised don't change (`db/migrations/019`).
 
 ## Database changes
 

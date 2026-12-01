@@ -27,6 +27,7 @@
   },
   "more": "and {count} more",
   "perMonth": "{amount}/month",
+  "roomSize": "{n, plural, =1 {Single} =2 {Double} =3 {Triple} other {#-bed}}",
   "roomType": {
    "single": "Single",
    "double": "Double",

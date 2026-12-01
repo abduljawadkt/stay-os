@@ -12,11 +12,12 @@ import { NAV } from "./nav";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useOwnerView } from "@/components/common/owner-only";
+import { useRoomKind } from "@/lib/hooks";
 
 export function CommandSearch({ className, compact = false }: { className?: string; compact?: boolean }) {
   const t = useTranslations("shell");
   const tn = useTranslations("nav");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -88,7 +89,7 @@ export function CommandSearch({ className, compact = false }: { className?: stri
                 <CommandItem key={r.id} value={`room ${r.id}`} onSelect={() => go(`/dashboard/rooms/?block=${r.block}&floor=${r.floor}&room=${r.id}`)}>
                   <BedDouble />
                   <span className="flex-1 font-mono">{r.id}</span>
-                  <span className="text-xs text-fg-3">{tr(r.type)}</span>
+                  <span className="text-xs text-fg-3">{kind(r)}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

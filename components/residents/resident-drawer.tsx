@@ -11,7 +11,7 @@ import { Avatar } from "@/components/common/avatar";
 import { InvoiceChip, KycChip } from "@/components/common/chips";
 import { useUI } from "@/components/shell/ui-store";
 import { useDemo } from "@/lib/store";
-import { useFormat } from "@/lib/hooks";
+import { useFormat, useRoomKind } from "@/lib/hooks";
 import { roomById, genderFits } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 
@@ -29,7 +29,7 @@ function Row({ icon: Icon, label, children }: { icon: React.ElementType; label: 
 
 export function ResidentDrawer() {
   const t = useTranslations("drawer");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const trel = useTranslations("relation");
   const f = useFormat();
   const id = useUI((s) => s.residentId);
@@ -74,7 +74,7 @@ export function ResidentDrawer() {
                 <Row icon={UserRound} label={t("parent", { relation: trel(r.parent.relation) })}>{r.parent.name} · <a href={`tel:${r.parent.phone.replace(/\s/g, "")}`} className="tnum hover:underline">{r.parent.phone}</a></Row>
                 <Row icon={Home} label={t("hometown")}>{r.hometown}</Row>
                 <Row icon={CalendarDays} label={t("checkedIn")}>{f.date(r.checkInDate)}{r.status === "notice" && r.checkOutDate ? ` · ${t("leaving", { date: f.date(r.checkOutDate) })}` : ""}</Row>
-                <Row icon={BedDouble} label={t("room")}>{t("roomValue", { type: tr(room.type), rent: f.inr(room.rent) })}</Row>
+                <Row icon={BedDouble} label={t("room")}>{t("roomValue", { type: kind(room), rent: f.inr(room.rent) })}</Row>
                 <Row icon={Soup} label={t("mess")}>{r.messPlan ? t("messOn") : t("messOff")}</Row>
                 {latest && (
                   <Row icon={Clock} label={t("latestInvoice", { month: f.month(latest.month) })}>
@@ -103,7 +103,7 @@ export function ResidentDrawer() {
                     <SelectContent className="max-h-72">
                       {vacant.map((b) => (
                         <SelectItem key={b.id} value={b.id}>
-                          <span className="font-mono">{b.id}</span> · {tr(roomById[b.roomId].type)} · {f.inr(roomById[b.roomId].rent)}{roomById[b.roomId].tags?.length ? ` · ${roomById[b.roomId].tags!.join(", ")}` : ""}
+                          <span className="font-mono">{b.id}</span> · {kind(roomById[b.roomId])} · {f.inr(roomById[b.roomId].rent)}{roomById[b.roomId].tags?.length ? ` · ${roomById[b.roomId].tags!.join(", ")}` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -129,7 +129,7 @@ export function ResidentDrawer() {
 
 export function BedDrawer() {
   const t = useTranslations("drawer");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const tb = useTranslations("bedStatus");
   const f = useFormat();
   const bedId = useUI((s) => s.bedId);
@@ -148,7 +148,7 @@ export function BedDrawer() {
           <>
             <div className="border-b border-line px-6 pt-6 pb-5 pr-14">
               <SheetTitle>{t(`bedTitle.${bed.status === "occupied" ? "vacant" : bed.status}`, { bed: `${bed.roomId} · ${t("bedN", { n: bed.label })}` })}</SheetTitle>
-              <SheetDescription className="mt-1 text-small text-fg-2">{t("roomValue", { type: tr(room.type), rent: f.inr(room.rent) })} · {room.bath === "attached" ? t("attachedBath") : t("commonBath")}</SheetDescription>
+              <SheetDescription className="mt-1 text-small text-fg-2">{t("roomValue", { type: kind(room), rent: f.inr(room.rent) })} · {room.bath === "attached" ? t("attachedBath") : t("commonBath")}</SheetDescription>
             </div>
             <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
               {bed.status === "reserved" && bed.reservation && (

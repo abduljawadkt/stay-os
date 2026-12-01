@@ -139,3 +139,9 @@ export function useBlockName() {
     return !name || name === `Block ${id}` ? t("default", { block: id }) : name;
   };
 }
+
+/** A room's kind from its bed count, in the app's language: Single, Double, Triple, 4-bed… */
+export function useRoomKind() {
+  const t = useTranslations();
+  return (room: { capacity: number }) => t("roomSize", { n: room.capacity });
+}

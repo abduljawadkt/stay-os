@@ -1,5 +1,6 @@
 "use client";
 
+import type { Rates } from "@/data";
 import { create } from "zustand";
 import { neon, neonConfigured, errorText, asError } from "./neon";
 import { loadOrg, startSync, stopSync, clearOrgData, withIdentity } from "./sync";
@@ -38,6 +39,7 @@ export interface OrgRow {
   owner_name: string;
   owner_phone: string;
   rent_by_type: Record<string, number>;
+  rates?: Rates;
   mess_fee: number;
   deposit: number;
   due_day: number;

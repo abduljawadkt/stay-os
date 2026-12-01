@@ -25,7 +25,7 @@ import { useSession } from "@/lib/session";
 import { setRoomTags } from "@/lib/setup";
 import { useUI } from "@/components/shell/ui-store";
 import { useBlockName, useFormat, useMediaQuery, useScreenState } from "@/lib/hooks";
-import { invoiceState, occupancy, roomById, genderFits, blockIds, blockGender, floorsOf, tagsInUse, hasTag } from "@/lib/selectors";
+import { invoiceState, occupancy, roomById, genderFits, blockIds, blockGender, floorsOf, tagsInUse, hasTag, bedRent } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { initials } from "@/lib/format";
 import { rooms, type Bed, type BlockId, type Resident, type Room } from "@/data";
@@ -79,8 +79,9 @@ export function RoomsScreen() {
   const floorBeds = beds.filter((b) => b.block === block && b.floor === floor);
   const floorOcc = occupancy(floorBeds);
   const floorRooms = rooms.filter((r) => r.block === block && r.floor === floor);
-  const topRow = floorRooms.filter((r) => ["single", "double"].includes(r.type));
-  const bottomRow = floorRooms.filter((r) => ["triple", "six"].includes(r.type));
+  // small rooms along one side of the corridor, bigger ones along the other
+  const topRow = floorRooms.filter((r) => r.capacity <= 2);
+  const bottomRow = floorRooms.filter((r) => r.capacity >= 3);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id));
@@ -167,10 +168,10 @@ export function RoomsScreen() {
               <p className="text-sm font-semibold text-fg">{t("floorTitle", { block: blockName(block), floor })}</p>
               <p className="hidden items-center gap-1.5 text-xs text-fg-3 sm:flex"><Move className="size-3.5" aria-hidden /> {t("dragHint")}</p>
             </div>
-            {/* phones: rooms as a two-column grid of cards; the 6-bed room takes a full row */}
+            {/* phones: rooms as a two-column grid of cards; a room of 5 or more beds takes a full row */}
             {!wide ? (
             <div className="grid grid-cols-2 gap-3 p-3">
-              {[...topRow, ...bottomRow].map((room) => <RoomCard key={room.id} room={room} loading={loading} anchor className={room.type === "six" ? "col-span-2" : undefined} />)}
+              {[...topRow, ...bottomRow].map((room) => <RoomCard key={room.id} room={room} loading={loading} anchor className={room.capacity >= 5 ? "col-span-2" : undefined} />)}
             </div>
             ) : (
             <div className="scrollbar-thin overflow-x-auto p-4 sm:p-5">
@@ -236,6 +237,8 @@ function TagEditor({ room, onClose }: { room: Room | null; onClose: () => void }
   const t = useTranslations("rooms.tags");
   const tc = useTranslations("rooms");
   const orgId = useSession((s) => s.org?.id);
+  const rates = useSession((s) => s.org?.rates);
+  const f = useFormat();
   const [draft, setDraft] = useState<string[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -310,6 +313,13 @@ function TagEditor({ room, onClose }: { room: Room | null; onClose: () => void }
             </div>
           )}
         </div>
+        {room && (() => {
+          // a priced tag (AC on the rate card) changes what each bed costs: say so before saving
+          const next = bedRent(rates, room.capacity, draft);
+          return next !== null && next !== room.rent ? (
+            <p className="rounded-md bg-warning-tint px-3 py-2 text-small text-warning-fg" role="status">{t("rentChange", { from: f.inr(room.rent), to: f.inr(next) })}</p>
+          ) : null;
+        })()}
         <DialogFooter>
           <Button variant="quiet" onClick={close}>{tc("cancel")}</Button>
           <Button variant="primary" onClick={save} disabled={busy}>{t("save")}</Button>
@@ -341,14 +351,14 @@ function FloorRow({ rooms: list, loading: l }: { rooms: typeof rooms; loading: b
           room={room}
           loading={l}
           anchor
-          className={room.type === "six" ? "flex-[6]" : room.type === "triple" ? "flex-[3]" : room.type === "double" ? "flex-[2]" : "flex-[1.4]"}
+          style={{ flex: `${room.capacity === 1 ? 1.4 : room.capacity} 1 0%` }}
         />
       ))}
     </div>
   );
 }
 
-function RoomCard({ room, loading: l, className, anchor = false }: { room: (typeof rooms)[number]; loading: boolean; className?: string; anchor?: boolean }) {
+function RoomCard({ room, loading: l, className, style, anchor = false }: { room: (typeof rooms)[number]; loading: boolean; className?: string; style?: React.CSSProperties; anchor?: boolean }) {
   const { beds, resById, overdue, dragging, highlight, tag, editTags } = useContext(RoomsCtx);
   const t = useTranslations("rooms");
   const f = useFormat();
@@ -363,13 +373,14 @@ function RoomCard({ room, loading: l, className, anchor = false }: { room: (type
         off && "opacity-40",
         className
       )}
+      style={style}
     >
       <div className="mb-2.5 flex items-baseline justify-between gap-2">
         <span className="font-mono text-small font-medium whitespace-nowrap text-fg">{room.id}</span>
-        <span className="shrink-0 text-xs text-fg-3">{f.inrCompact(room.rent)}</span>
+        <span className="shrink-0 text-xs text-fg-3" title={t("perBedLong", { amount: f.inr(room.rent) })}>{t("perBed", { amount: f.inrCompact(room.rent) })}</span>
       </div>
       <div className="-mt-2 mb-2 flex min-w-0 items-center gap-0.5">
-        <p className="min-w-0 flex-1 truncate text-xs text-fg-3">{t(`type.${room.type}`)}</p>
+        <p className="min-w-0 flex-1 truncate text-xs text-fg-3">{t("type.size", { n: room.capacity })}</p>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

@@ -22,7 +22,7 @@ import { VegMark } from "@/components/mess/mess-screen";
 import { AppHeader, MCard, SectionTitle } from "./shell";
 import { BackButton, BellLink, NoticesList, ProfileButton } from "./common";
 import { useDemo } from "@/lib/store";
-import { useFormat, useNow, useNowISO } from "@/lib/hooks";
+import { useFormat, useNow, useNowISO, useRoomKind } from "@/lib/hooks";
 import { useLocale } from "@/lib/i18n";
 import { haptic } from "@/lib/native";
 import { MEALS, cutoffParts, cutoffPassed, invoiceState, isPlaceMeal, mealPlace, menuFor, rebates, roomById, sla, addDays as addDaysSel, curfewLabel } from "@/lib/selectors";
@@ -144,7 +144,7 @@ export function ResidentHome() {
 // ---------------- Room ----------------
 export function ResidentRoom() {
   const t = useTranslations("mobile.room");
-  const tr = useTranslations("roomType");
+  const kind = useRoomKind();
   const f = useFormat();
   const r = usePersona();
   const residents = useDemo((s) => s.residents);
@@ -161,7 +161,7 @@ export function ResidentRoom() {
   ];
   return (
     <>
-      <AppHeader title={t("title", { room: room.id })} subtitle={t("subtitle", { type: tr(room.type), bed: r.bedId.split("-")[2], floor: room.floor })} />
+      <AppHeader title={t("title", { room: room.id })} subtitle={t("subtitle", { type: kind(room), bed: r.bedId.split("-")[2], floor: room.floor })} />
       <MCard>
         <div className="flex items-center justify-between">
           <div><p className="text-small text-fg-2">{t("rent")}</p><p className="text-title font-semibold text-fg tnum">{f.inr(room.rent)}<span className="text-sm font-normal text-fg-3">{t("perMonth")}</span></p></div>

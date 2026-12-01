@@ -231,7 +231,7 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
   const warden = await login("warden@demo.stayos.space");
   const idOf = async (email) => (await db.query(`select id::text from neon_auth."user" where email = $1`, [email])).rows[0].id;
   const rpc = (jwt, fn, body) => api(jwt, `rpc/${fn}`, { method: "POST", body: JSON.stringify({ p_org: SETUP, ...body }) });
-  const org = async () => (await db.query("select rent_by_type, settings from public.orgs where id = $1", [SETUP])).rows[0];
+  const org = async () => (await db.query("select rent_by_type, settings, rates from public.orgs where id = $1", [SETUP])).rows[0];
   const bedsOf = async (room) => (await db.query("select id from public.beds where org_id = $1 and room_id = $2 order by id", [SETUP, room])).rows.map((r) => r.id);
   try {
     await db.query("delete from public.orgs where id = $1", [SETUP]);
@@ -316,6 +316,98 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
       tooMany.status >= 400 && tooLong.status >= 400 && notList.status >= 400 && noRoom.status >= 400 && (await tagsOf()).join("|") === "AC|Sea view");
     const cleared = await rpc(owner, "set_room_tags", { p_room: room, p_tags: [] });
     expect("the owner clears a room's tags", cleared.status === 200 && (await tagsOf()).length === 0);
+
+    // rooms from a spreadsheet (db/migrations/018): the owner only; a check first, then every change at once.
+    // The hostel has A-101, A-102, B-101 and B-102 (doubles on floor 1); block C (Annexe) has none.
+    const roomsNow = async () => JSON.stringify((await db.query("select id, floor, type, bath, tags, capacity from public.rooms where org_id = $1 order by id", [SETUP])).rows);
+    const bedFloors = async (r) => (await db.query("select distinct floor from public.beds where org_id = $1 and room_id = $2", [SETUP, r])).rows.map((x) => x.floor).join();
+    const imp = (jwt, rows, extra = {}) => rpc(jwt, "import_rooms", { p_rows: rows, ...extra });
+    const byWardenImport = await imp(warden, [{ row: 2, block: "A", floor: "1", number: "109", beds: "1" }]);
+    expect("a warden can't change rooms from a file", byWardenImport.status >= 400);
+
+    const before = await roomsNow();
+    const messy = [
+      { row: 2, block: "a", floor: "1", number: "a-101", beds: "3", bath: "", tags: ["AC", " ac "] },
+      { row: 3, block: "Annexe", floor: "1", number: "105", beds: "6" },
+      { row: 4, block: "Z", floor: "1", number: "1", beds: "2" },
+      { row: 5, block: "A", floor: "25", number: "150", beds: "2" },
+      { row: 6, block: "A", floor: "1", number: "101", beds: "2" },
+      { row: 7, block: "A", floor: "1", number: "107", beds: "25" },
+      { row: 8, block: "B", floor: "1", number: "108", beds: "2", tags: ["x".repeat(25)] },
+    ];
+    const check = await imp(owner, messy);
+    const codes = check.data?.problems?.map((p) => `${p.row}:${p.code}`).join(" ");
+    const a101 = check.data?.change?.find((c) => c.id === "A-101");
+    expect("a file is checked first: every line's problem is listed with its line, and nothing changes",
+      check.status === 200 && codes === "4:block 5:floor 6:twice 7:beds 8:tags_long" && check.data.add.map((a) => `${a.id}:${a.bath}`).join() === "C-105:common"
+      && a101?.beds?.join() === "2,3" && a101?.tags?.[1]?.join() === "AC" && check.data.missing.length === 3 && (await roomsNow()) === before);
+    const applyBad = await imp(owner, messy, { p_apply: true });
+    expect("a file with problems can't be applied", applyBad.status >= 400 && (await roomsNow()) === before);
+
+    const layoutSince = (await db.query("select now() as t")).rows[0].t;
+    const clean = [
+      { row: 2, block: "A", floor: "1", number: "101", beds: "3", tags: ["AC"] },
+      { row: 3, block: "A", floor: "2", number: "102", beds: "2" },
+      { row: 4, block: "C", floor: "3", number: "301", beds: "6", bath: "Attached" },
+      { row: 5, block: "B", floor: "1", number: "101", beds: "double" },
+    ];
+    const applied = await imp(owner, clean, { p_apply: true });
+    const after = JSON.parse(await roomsNow());
+    const roomOf = (id) => after.find((r) => r.id === id);
+    expect("the owner applies a file: rooms are added and changed together, beds follow, and rooms left out stay",
+      applied.status === 200 && applied.data?.added === 1 && applied.data?.changed === 2 && applied.data?.removed === 0
+      && roomOf("A-101")?.capacity === 3 && roomOf("A-101")?.tags?.join() === "AC" && (await bedsOf("A-101")).length === 3
+      && roomOf("A-102")?.floor === 2 && (await bedFloors("A-102")) === "2"
+      && roomOf("C-301")?.bath === "attached" && (await bedsOf("C-301")).length === 6 && !!roomOf("B-102"));
+    const flo = (await org()).settings.blocks;
+    expect("blocks get the floors their rooms are on", flo.find((b) => b.id === "A").floors === 2 && flo.find((b) => b.id === "C").floors === 3);
+    const impCh = await api(owner, "rpc/changes_since", { method: "POST", body: JSON.stringify({ p_org: SETUP, p_since: layoutSince }) });
+    expect("other devices load the hostel again after a file is applied", impCh.data?.reload === true);
+
+    await db.query("update public.beds set status = 'occupied', resident_id = 'R-CHECK' where org_id = $1 and id in ('B-102-1', 'A-101-3')", [SETUP]);
+    const keepTaken = await imp(owner, clean, { p_remove: true });
+    const shrinkTaken = await imp(owner, [{ row: 2, block: "A", floor: "1", number: "101", beds: "1" }]);
+    const removeTaken = await imp(owner, clean, { p_remove: true, p_apply: true });
+    expect("rooms left out of a file aren't removed while someone lives in them, and taken beds can't go",
+      keepTaken.data?.problems?.map((p) => `${p.code}:${p.detail}`).join() === "remove_taken:B-102"
+      && shrinkTaken.data?.problems?.map((p) => `${p.row}:${p.code}`).join() === "2:taken"
+      && removeTaken.status >= 400 && !!JSON.parse(await roomsNow()).find((r) => r.id === "B-102"));
+    await db.query("update public.beds set status = 'vacant', resident_id = null where org_id = $1 and id in ('B-102-1', 'A-101-3')", [SETUP]);
+    const removeFree = await imp(owner, clean, { p_remove: true, p_apply: true });
+    expect("with removing chosen, empty rooms left out of the file go with their beds",
+      removeFree.status === 200 && removeFree.data?.removed === 1 && !JSON.parse(await roomsNow()).find((r) => r.id === "B-102") && (await bedsOf("B-102")).length === 0);
+    const demoImport = await api(owner, "rpc/import_rooms", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_rows: clean }) });
+    expect("the shared live demo's rooms can't be changed from a file", demoImport.status >= 400);
+
+    // any number of beds in a room, and rent per bed from the rate card (db/migrations/019)
+    const bedRoom = async (id) => (await db.query("select rent, capacity, type, bath from public.rooms where org_id = $1 and id = $2", [SETUP, id])).rows[0];
+    const four = await rpc(owner, "add_room", { p_block: "C", p_floor: 1, p_number: "104", p_type: "4" });
+    const c104 = await bedRoom("C-104");
+    expect("a room can have any number of beds; a new size takes the nearest size's rent and is added to the card",
+      four.status === 200 && c104?.capacity === 4 && c104?.type === "shared" && (await bedsOf("C-104")).length === 4 && c104?.rent === 5500 && (await org()).rates?.beds?.["4"] === 5500);
+    const tooBig = await rpc(owner, "add_room", { p_block: "C", p_floor: 1, p_number: "105", p_type: "21" });
+    expect("a room can't have more than 20 beds", tooBig.status >= 400);
+    const card = { beds: { 1: 8000, 2: 6500, 3: 5500, 4: 5000, 6: 4000 }, options: [{ tag: "AC", beds: { 2: 8000, 3: 7000 } }] };
+    const setCard = await rpc(owner, "set_rates", { p_rates: card });
+    expect("the owner sets rent per bed for each room size and an AC rate; rooms follow, AC-tagged ones at the AC rate",
+      setCard.status === 200 && (await bedRoom("C-104")).rent === 5000 && (await bedRoom("A-101")).rent === 7000 && (await bedRoom("A-102")).rent === 6500
+      && (await org()).rent_by_type.double === 6500);
+    await rpc(warden, "set_room_tags", { p_room: "A-102", p_tags: ["ac"] });
+    const acRent = (await bedRoom("A-102")).rent;
+    await rpc(owner, "set_room_tags", { p_room: "A-102", p_tags: [] });
+    expect("tagging a room AC gives its beds the AC rate, and untagging takes it back", acRent === 8000 && (await bedRoom("A-102")).rent === 6500);
+    const toFive = await rpc(owner, "set_room", { p_room: "A-102", p_type: "5" });
+    expect("a room changed to 5 beds gets 5 beds and the nearest size's rent", toFive.status < 300 && (await bedsOf("A-102")).length === 5 && (await bedRoom("A-102")).rent === 5000);
+    const eight = await imp(owner, [{ row: 2, block: "C", floor: "1", number: "106", beds: "8" }], { p_apply: true });
+    expect("a file can add a room with any number of beds", eight.status === 200 && (await bedRoom("C-106"))?.capacity === 8 && (await bedsOf("C-106")).length === 8 && (await bedRoom("C-106"))?.bath === "common");
+    const badCards = await Promise.all([
+      rpc(owner, "set_rates", { p_rates: { beds: { 21: 100 } } }),
+      rpc(owner, "set_rates", { p_rates: { beds: { 2: -5 } } }),
+      rpc(owner, "set_rates", { p_rates: { beds: { 2: 6500 }, options: [{ tag: "AC", beds: {} }, { tag: "ac", beds: {} }] } }),
+      rpc(warden, "set_rates", { p_rates: card }),
+      api(owner, "rpc/set_rates", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_rates: card }) }),
+    ]);
+    expect("a size over 20 beds, a negative rent, the same option twice, a warden, or the live demo can't change the card", badCards.every((r) => r.status >= 400));
   } finally {
     await db.query("delete from public.orgs where id = $1", [SETUP]);
     await db.end();
