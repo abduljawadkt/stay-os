@@ -53,6 +53,8 @@ export interface Room {
   rent: number;
   capacity: number;
   bath: "attached" | "common";
+  /** Short labels the owner or a warden puts on the room: AC, Balcony… (db/migrations/017) */
+  tags?: string[];
 }
 
 export interface Bed {

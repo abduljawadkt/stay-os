@@ -82,6 +82,10 @@ Each change goes through an owner-only database function (`db/migrations/016`) t
 taking away a bed someone sleeps in, and tells every open device to load the hostel again. The shared live demo shows
 it read-only. `npm run db:check` tests it on a temporary hostel.
 
+Rooms can carry **tags** (AC, Balcony…), up to 8 each, which the owner or a warden adds from a room's tag button on the
+Rooms screen. They show on the room and in the check-in bed list, and the Rooms screen filters by them, with how many
+matching rooms and free beds each block and floor has (`db/migrations/017`).
+
 ## Database changes
 
 Schema changes after the first setup live in `db/migrations/` and are applied with `npm run db:migrate -- <file>`.

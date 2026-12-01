@@ -22,6 +22,14 @@ export function refreshIndexes(bedCount: number) {
   for (const s of staffList) staffById[s.id] = s;
 }
 
+/** Every tag on the hostel's rooms with how many rooms have it, most used first. */
+export function tagsInUse() {
+  const n = new Map<string, number>();
+  for (const r of rooms) for (const tag of r.tags ?? []) n.set(tag, (n.get(tag) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([tag, count]) => ({ tag, count }));
+}
+export const hasTag = (room: Room, tag: string) => (room.tags ?? []).some((x) => x.toLowerCase() === tag.toLowerCase());
+
 export function indexBy<T extends { id: string }>(list: T[]) {
   const m: Record<string, T> = {};
   for (const x of list) m[x.id] = x;

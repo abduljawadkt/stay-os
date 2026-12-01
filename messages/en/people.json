@@ -7,7 +7,28 @@
     "bed": "bed {n}", "bedAria": "{bed}, {status}{name, select, none {} other {, {name}}}{overdue, select, yes {, rent overdue} other {}}",
     "draggable": "movable resident", "reservedFor": "Reserved for {name} · arriving {date}", "overdue": "rent overdue",
     "moveTitle": "Move {name}?", "moveBody": "From {from} to {to}.", "rentSame": "Rent stays {rent} a month.", "rentChange": "Rent changes from {from} to {to} a month, starting with the next invoice.",
-    "genderWarn": "This bed is in a block for a different gender.", "moveConfirm": "Move resident", "cancel": "Cancel"
+    "genderWarn": "This bed is in a block for a different gender.", "moveConfirm": "Move resident", "cancel": "Cancel",
+    "tags": {
+      "edit": "Tags for room {room}",
+      "on": "Tags on room {room}",
+      "title": "Tags for room {room}",
+      "body": "Short labels such as AC or Balcony. They show on the room, in the check-in bed list, and you can filter rooms by them.",
+      "current": "This room's tags",
+      "none": "No tags yet.",
+      "label": "Add a tag",
+      "placeholder": "e.g. AC",
+      "add": "Add",
+      "remove": "Remove {tag}",
+      "suggestions": "Suggestions",
+      "suggest": "AC,Non-AC,Balcony,Window,Study table,Near washroom,Quiet",
+      "max": "A room can have up to {n} tags.",
+      "save": "Save tags",
+      "saved": "Tags saved for room {room}",
+      "filter": "Filter rooms by tag",
+      "all": "All rooms",
+      "summary": "{tag}: {rooms, plural, one {# room} other {# rooms}} in the hostel, {free, plural, =0 {no free beds} one {# free bed} other {# free beds}}",
+      "clear": "Show all rooms"
+    }
   },
   "drawer": {
     "phone": "Phone", "parent": "{relation}", "hometown": "Home town", "checkedIn": "Checked in", "leaving": "leaving {date}", "room": "Room", "roomValue": "{type} · {rent} a month",

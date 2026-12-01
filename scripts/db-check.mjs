@@ -296,6 +296,26 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
     expect("the owner sets meal cut-off times", cut.status === 200 && (await org()).settings.mess.cutoffs.lunch === "09:30");
     const badCut = await rpc(owner, "set_cutoffs", { p_cutoffs: { ...cutoffs, dinner: "late" } });
     expect("a cut-off that isn't a time is refused", badCut.status >= 400);
+
+    // room tags (db/migrations/017): the owner or a warden
+    const room = (await db.query("select id from public.rooms where org_id = $1 order by id limit 1", [SETUP])).rows[0].id;
+    const tagsOf = async () => (await db.query("select tags from public.rooms where org_id = $1 and id = $2", [SETUP, room])).rows[0].tags;
+    const resident = await login("anjali@demo.stayos.space");
+    const byResident = await rpc(resident, "set_room_tags", { p_room: room, p_tags: ["AC"] });
+    expect("someone who isn't on the hostel's staff can't tag rooms", byResident.status >= 400 && (await tagsOf()).length === 0);
+    const tagSince = (await db.query("select now() as t")).rows[0].t;
+    const tagged = await rpc(warden, "set_room_tags", { p_room: room, p_tags: ["  AC ", "ac", "Sea   view", ""] });
+    expect("a warden tags a room; tags are trimmed and each kept once", tagged.status === 200 && (await tagsOf()).join("|") === "AC|Sea view");
+    const tagCh = await api(owner, "rpc/changes_since", { method: "POST", body: JSON.stringify({ p_org: SETUP, p_since: tagSince }) });
+    expect("other devices load the hostel again after a tag change", tagCh.data?.reload === true);
+    const tooMany = await rpc(owner, "set_room_tags", { p_room: room, p_tags: ["1", "2", "3", "4", "5", "6", "7", "8", "9"] });
+    const tooLong = await rpc(owner, "set_room_tags", { p_room: room, p_tags: ["x".repeat(25)] });
+    const notList = await rpc(owner, "set_room_tags", { p_room: room, p_tags: "AC" });
+    const noRoom = await rpc(owner, "set_room_tags", { p_room: "Z-999", p_tags: ["AC"] });
+    expect("more than 8 tags, a tag over 24 characters, a non-list or an unknown room are refused",
+      tooMany.status >= 400 && tooLong.status >= 400 && notList.status >= 400 && noRoom.status >= 400 && (await tagsOf()).join("|") === "AC|Sea view");
+    const cleared = await rpc(owner, "set_room_tags", { p_room: room, p_tags: [] });
+    expect("the owner clears a room's tags", cleared.status === 200 && (await tagsOf()).length === 0);
   } finally {
     await db.query("delete from public.orgs where id = $1", [SETUP]);
     await db.end();

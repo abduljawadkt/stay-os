@@ -103,7 +103,7 @@ export function ResidentDrawer() {
                     <SelectContent className="max-h-72">
                       {vacant.map((b) => (
                         <SelectItem key={b.id} value={b.id}>
-                          <span className="font-mono">{b.id}</span> · {tr(roomById[b.roomId].type)} · {f.inr(roomById[b.roomId].rent)}
+                          <span className="font-mono">{b.id}</span> · {tr(roomById[b.roomId].type)} · {f.inr(roomById[b.roomId].rent)}{roomById[b.roomId].tags?.length ? ` · ${roomById[b.roomId].tags!.join(", ")}` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>

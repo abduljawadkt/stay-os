@@ -7,21 +7,31 @@ import { motion } from "framer-motion";
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent,
 } from "@dnd-kit/core";
-import { Clock, GripVertical, Plus, Wrench, ArrowUpDown, Bath, Move } from "lucide-react";
+import { toast } from "sonner";
+import { Clock, GripVertical, Plus, Wrench, ArrowUpDown, Bath, Move, Tag, X } from "lucide-react";
 import { Card, PageHeader } from "@/components/common/card";
 import { ErrorState, Sk } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDemo } from "@/lib/store";
+import { useSession } from "@/lib/session";
+import { setRoomTags } from "@/lib/setup";
 import { useUI } from "@/components/shell/ui-store";
 import { useBlockName, useFormat, useMediaQuery, useScreenState } from "@/lib/hooks";
-import { invoiceState, occupancy, roomById, genderFits, blockIds, blockGender, floorsOf } from "@/lib/selectors";
+import { invoiceState, occupancy, roomById, genderFits, blockIds, blockGender, floorsOf, tagsInUse, hasTag } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { initials } from "@/lib/format";
-import { rooms, type Bed, type BlockId, type Resident } from "@/data";
+import { rooms, type Bed, type BlockId, type Resident, type Room } from "@/data";
+
+const MAX_TAGS = 8;
+const ALL = "__all";
 import { cn } from "@/lib/utils";
 
 export function RoomsScreen() {
@@ -47,6 +57,16 @@ export function RoomsScreen() {
   const openCheckIn = useUI((s) => s.openCheckIn);
   const [dragging, setDragging] = useState<string | null>(null);
   const [pending, setPending] = useState<{ residentId: string; from: string; to: string } | null>(null);
+  // rooms are reference data: listening to the hostel makes this screen show new tags as soon as the hostel loads again
+  useSession((s) => s.org);
+  const tags = tagsInUse();
+  const [tagPick, setTagPick] = useState<string | null>(params.get("tag"));
+  const tag = tagPick && tags.some((x) => x.tag === tagPick) ? tagPick : null;
+  const [editing, setEditing] = useState<Room | null>(null);
+  const tagged = tag ? rooms.filter((r) => hasTag(r, tag)) : [];
+  const taggedIds = new Set(tagged.map((r) => r.id));
+  const taggedFree = beds.filter((b) => b.status === "vacant" && taggedIds.has(b.roomId)).length;
+  const taggedIn = (b: string, fl?: number) => tagged.filter((r) => r.block === b && (fl === undefined || r.floor === fl)).length;
 
   const today = todayISO();
   const resById = useMemo(() => Object.fromEntries(residents.map((r) => [r.id, r])), [residents]);
@@ -93,8 +113,9 @@ export function RoomsScreen() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label={t("blocks")} className="flex gap-1 rounded-md bg-surface-2 p-0.5">
           {(blockIds() as BlockId[]).map((b) => (
-            <button key={b} role="tab" aria-selected={block === b} onClick={() => setBlock(b)} className={cn("h-8 rounded-sm px-3 text-sm font-medium transition-colors", block === b ? "bg-surface text-fg shadow-sm dark:bg-surface-3" : "text-fg-2 hover:text-fg")}>
+            <button key={b} role="tab" aria-selected={block === b} onClick={() => setBlock(b)} className={cn("min-h-8 rounded-sm px-3 py-1 text-sm font-medium transition-colors", block === b ? "bg-surface text-fg shadow-sm dark:bg-surface-3" : "text-fg-2 hover:text-fg")}>
               {blockName(b)} <span className="text-xs font-normal text-fg-3">· {tg(blockGender(b))}</span>
+              {tag && <TagCount n={taggedIn(b)} />}
             </button>
           ))}
         </div>
@@ -102,9 +123,24 @@ export function RoomsScreen() {
           {floors.map((fl) => (
             <button key={fl} role="radio" aria-checked={floor === fl} onClick={() => setFloor(fl)} className={cn("h-8 min-w-9 rounded-sm px-2.5 text-sm font-medium transition-colors", floor === fl ? "bg-surface text-fg shadow-sm dark:bg-surface-3" : "text-fg-2 hover:text-fg")}>
               {t("floorShort", { n: fl })}
+              {tag && <TagCount n={taggedIn(block, fl)} />}
             </button>
           ))}
         </div>
+        {tags.length > 0 && (
+          <Select value={tag ?? ALL} onValueChange={(v) => setTagPick(v === ALL ? null : v)}>
+            <SelectTrigger size="sm" aria-label={t("tags.filter")} className={cn("w-auto max-w-56", tag && "border-brand text-fg")}>
+              <Tag className="size-3.5 text-fg-3" aria-hidden />
+              <SelectValue>{tag ?? t("tags.all")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>{t("tags.all")}</SelectItem>
+              {tags.map((x) => (
+                <SelectItem key={x.tag} value={x.tag}>{x.tag} <span className="text-fg-3 tnum">· {x.count}</span></SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2" aria-label={t("legend")}>
           {(["occupied", "vacant", "reserved", "maintenance"] as const).map((s) => (
             <span key={s} className="inline-flex items-center gap-1.5 text-xs text-fg-2">
@@ -114,10 +150,17 @@ export function RoomsScreen() {
         </div>
       </div>
 
+      {tag && (
+        <p className="-mt-1 mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-2" role="status">
+          <span>{t("tags.summary", { tag, rooms: tagged.length, free: taggedFree })}</span>
+          <Button variant="quiet" size="xs" onClick={() => setTagPick(null)}>{t("tags.clear")}</Button>
+        </p>
+      )}
+
       {error ? (
         <Card><ErrorState what={t("what")} onRetry={retry} /></Card>
       ) : (
-        <RoomsCtx.Provider value={{ beds, resById, overdue, dragging, highlight, today }}>
+        <RoomsCtx.Provider value={{ beds, resById, overdue, dragging, highlight, today, tag, editTags: setEditing }}>
         <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
           <Card className="overflow-hidden" data-tour="floorplan">
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
@@ -176,11 +219,105 @@ export function RoomsScreen() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TagEditor room={editing} onClose={() => setEditing(null)} />
     </>
   );
 
 }
 
+/** How many rooms with the chosen tag a block or floor has. */
+function TagCount({ n }: { n: number }) {
+  return <span className={cn("ml-1.5 text-xs tnum", n ? "font-semibold text-brand" : "font-normal text-fg-3")}>{n}</span>;
+}
+
+/** Add or remove a room's tags. Suggests the tags the hostel already uses first, so the same thing is spelled one way. */
+function TagEditor({ room, onClose }: { room: Room | null; onClose: () => void }) {
+  const t = useTranslations("rooms.tags");
+  const tc = useTranslations("rooms");
+  const orgId = useSession((s) => s.org?.id);
+  const [draft, setDraft] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [forRoom, setForRoom] = useState<string | null>(null);
+  if (room && room.id !== forRoom) {
+    setForRoom(room.id);
+    setDraft(room.tags ?? []);
+    setText("");
+  }
+  const has = (x: string) => draft.some((d) => d.toLowerCase() === x.toLowerCase());
+  const full = draft.length >= MAX_TAGS;
+  const suggestions = [...new Set([...tagsInUse().map((x) => x.tag), ...t("suggest").split(",")])].filter((x) => !has(x)).slice(0, 12);
+  const add = (raw: string) => {
+    const x = raw.trim().replace(/\s+/g, " ").slice(0, 24);
+    if (x && !has(x) && !full) setDraft([...draft, x]);
+    setText("");
+  };
+  const close = () => { setForRoom(null); onClose(); };
+
+  async function save() {
+    if (!room || !orgId) return;
+    const final = text.trim() && !has(text.trim()) && !full ? [...draft, text.trim().replace(/\s+/g, " ")] : draft;
+    setBusy(true);
+    try {
+      await setRoomTags(orgId, room.id, final);
+      toast(t("saved", { room: room.id }));
+      close();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!room} onOpenChange={(o) => !o && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{room ? t("title", { room: room.id }) : ""}</DialogTitle>
+          <DialogDescription>{t("body")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <ul className="flex min-h-8 flex-wrap items-center gap-1.5" aria-label={t("current")}>
+            {draft.length === 0 && <li className="text-small text-fg-3">{t("none")}</li>}
+            {draft.map((x) => (
+              <li key={x} className="inline-flex items-center gap-1 rounded-md bg-brand-tint py-1 pr-1 pl-2.5 text-small text-brand-tint-fg">
+                {x}
+                <button type="button" onClick={() => setDraft(draft.filter((d) => d !== x))} aria-label={t("remove", { tag: x })} className="grid size-6 place-items-center rounded-sm hover:bg-brand/15">
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); add(text); }}>
+            <Label htmlFor="tag-new">{t("label")}</Label>
+            <div className="flex gap-2">
+              <Input id="tag-new" value={text} onChange={(e) => setText(e.target.value)} maxLength={24} placeholder={t("placeholder")} autoComplete="off" disabled={full} />
+              <Button type="submit" variant="secondary" disabled={full || !text.trim()}>{t("add")}</Button>
+            </div>
+            {full && <p className="text-xs text-fg-3">{t("max", { n: MAX_TAGS })}</p>}
+          </form>
+          {suggestions.length > 0 && !full && (
+            <div className="grid gap-1.5">
+              <p className="text-xs text-fg-3">{t("suggestions")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestions.map((x) => (
+                  <button key={x} type="button" onClick={() => add(x)} className="inline-flex h-8 items-center gap-1 rounded-md border border-dashed border-line-strong px-2.5 text-small text-fg-2 transition-colors hover:border-brand hover:text-fg">
+                    <Plus className="size-3" aria-hidden /> {x}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="quiet" onClick={close}>{tc("cancel")}</Button>
+          <Button variant="primary" onClick={save} disabled={busy}>{t("save")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 type Ctx = {
   beds: Bed[];
@@ -189,6 +326,9 @@ type Ctx = {
   dragging: string | null;
   highlight: string | null;
   today: string;
+  /** the tag the rooms are filtered by: rooms without it are dimmed */
+  tag: string | null;
+  editTags: (room: Room) => void;
 };
 const RoomsCtx = createContext<Ctx>(null as unknown as Ctx);
 
@@ -201,7 +341,7 @@ function FloorRow({ rooms: list, loading: l }: { rooms: typeof rooms; loading: b
           room={room}
           loading={l}
           anchor
-          className={room.type === "six" ? "flex-[6]" : room.type === "triple" ? "flex-[3]" : room.type === "double" ? "flex-[2]" : "flex-[1.2]"}
+          className={room.type === "six" ? "flex-[6]" : room.type === "triple" ? "flex-[3]" : room.type === "double" ? "flex-[2]" : "flex-[1.4]"}
         />
       ))}
     </div>
@@ -209,15 +349,18 @@ function FloorRow({ rooms: list, loading: l }: { rooms: typeof rooms; loading: b
 }
 
 function RoomCard({ room, loading: l, className, anchor = false }: { room: (typeof rooms)[number]; loading: boolean; className?: string; anchor?: boolean }) {
-  const { beds, resById, overdue, dragging, highlight } = useContext(RoomsCtx);
+  const { beds, resById, overdue, dragging, highlight, tag, editTags } = useContext(RoomsCtx);
   const t = useTranslations("rooms");
   const f = useFormat();
+  const tags = room.tags ?? [];
+  const off = !!tag && !hasTag(room, tag);
   return (
     <div
       id={anchor ? `room-${room.id}` : undefined}
       className={cn(
-        "min-w-0 rounded-xl border bg-surface p-3 transition-colors hover:border-line-strong md:rounded-lg",
-        highlight === room.id ? "border-brand ring-2 ring-brand/20" : "border-line",
+        "min-w-0 rounded-xl border bg-surface p-3 transition-[border-color,opacity] hover:border-line-strong md:rounded-lg",
+        highlight === room.id ? "border-brand ring-2 ring-brand/20" : tag && !off ? "border-brand/60" : "border-line",
+        off && "opacity-40",
         className
       )}
     >
@@ -225,7 +368,29 @@ function RoomCard({ room, loading: l, className, anchor = false }: { room: (type
         <span className="font-mono text-small font-medium whitespace-nowrap text-fg">{room.id}</span>
         <span className="shrink-0 text-xs text-fg-3">{f.inrCompact(room.rent)}</span>
       </div>
-      <p className="-mt-2 mb-2 truncate text-xs text-fg-3">{t(`type.${room.type}`)}</p>
+      <div className="-mt-2 mb-2 flex min-w-0 items-center gap-0.5">
+        <p className="min-w-0 flex-1 truncate text-xs text-fg-3">{t(`type.${room.type}`)}</p>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              onClick={() => editTags(room)}
+              aria-label={t("tags.edit", { room: room.id })}
+              className="-my-1 -mr-1.5 grid size-6 shrink-0 place-items-center rounded-sm text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <Tag className="size-3.5" aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{t("tags.edit", { room: room.id })}</TooltipContent>
+        </Tooltip>
+      </div>
+      {tags.length > 0 && (
+        <ul className="-mt-1 mb-2 flex flex-wrap gap-1" aria-label={t("tags.on", { room: room.id })}>
+          {tags.map((x) => (
+            <li key={x} className={cn("max-w-full truncate rounded-sm px-1.5 py-0.5 text-xs leading-tight", tag && x.toLowerCase() === tag.toLowerCase() ? "bg-brand-tint text-brand-tint-fg" : "bg-surface-2 text-fg-2")}>{x}</li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {beds.filter((b) => b.roomId === room.id).map((b) =>
           l ? <Sk key={b.id} className="h-12 w-10 rounded-sm" /> : (

@@ -25,6 +25,9 @@ export const addRoom = (orgId: string, room: { block: string; floor: number; num
   call<string>("add_room", { p_org: orgId, p_block: room.block, p_floor: room.floor, p_number: room.number, p_type: room.type });
 export const setRoomType = (orgId: string, roomId: string, type: RoomType) => call<null>("set_room", { p_org: orgId, p_room: roomId, p_type: type });
 export const removeRoom = (orgId: string, roomId: string) => call<null>("remove_room", { p_org: orgId, p_room: roomId });
+/** A room's tags (AC, Balcony…). The owner or a warden; saved trimmed, each once, up to 8 (db/migrations/017). */
+export const setRoomTags = (orgId: string, roomId: string, tags: string[]) =>
+  call<string[]>("set_room_tags", { p_org: orgId, p_room: roomId, p_tags: tags });
 
 /** The next free block letter, or null when A to Z are all used. */
 export function nextBlockId(ids: string[]) {
