@@ -8,11 +8,10 @@
       "attention": { "title": "What needs you today", "body": "From overdue rent to leave requests waiting for parents, each line opens the right screen." },
       "checkin": { "title": "A new resident walks in", "body": "Aiswarya, a software engineer at UL Cyberpark, is moving into Block C. Check-in starts from the floor plan." },
       "details": { "title": "Details in seconds", "body": "Name, phone, job and parent contact. In real use the resident fills this on her phone before arriving." },
-      "digilocker": { "title": "Aadhaar KYC through DigiLocker", "body": "No photocopies. She approves on her phone and StayOS fetches the verified Aadhaar record. Only the last four digits are stored." },
-      "verified": { "title": "Verified", "body": "Name, date of birth and address now come straight from DigiLocker. The police verification form is filled in from this." },
+      "docs": {"title": "ID documents, no paperwork", "body": "Add a photo or PDF of her Aadhaar or another ID. It stays with her record, and only the owner, wardens and she can see it."},
       "bed": { "title": "The best bed, suggested", "body": "Vacant beds in the right block come first, with roommates' colleges and companies, so the warden can place people sensibly." },
       "confirm": { "title": "First invoice, done for you", "body": "Pro-rated rent and mess, plus the refundable deposit. A welcome message with the UPI link goes to her WhatsApp, and to her father's." },
-      "floor": { "title": "Her bed lights up on the floor plan", "body": "Occupancy, invoices and the police form update at the same moment. Drag any resident to another bed to move them." },
+      "floor": {"title": "Her bed lights up on the floor plan", "body": "Occupancy and invoices update at the same moment. Drag any resident to another bed to move them."},
       "raise": { "title": "Month-end in one click", "body": "It's the 27th. Instead of a day of WhatsApp messages and a notebook, the owner raises every December invoice at once." },
       "raiseConfirm": { "title": "Mess rebates applied automatically", "body": "Residents who were away three or more days in a row get their rebate on the invoice. Nobody has to work it out." },
       "raised": { "title": "December is billed", "body": "Every invoice is out with its own UPI link. Collections start the moment people pay." },
@@ -30,7 +29,7 @@
       "headcount": { "title": "The kitchen cooks less, right away", "body": "Tonight's dinner count drops instantly. The head cook sees the real number before the 4 PM cut-off." },
       "waste": { "title": "Food waste saved, in rupees", "body": "Every skipped meal that wasn't cooked is money saved. Rebates for long absences are handled automatically." },
       "ask": { "title": "Ask in Malayalam", "body": "Rasheed types “who still owes fees this month?” in Malayalam and gets the answer from live data, with a button to act on it." },
-      "done": { "title": "That's {brand}", "body": "Check-in with KYC, billing, UPI collection, WhatsApp, complaints, mess and an assistant that speaks Malayalam, for owners, wardens, residents and parents. On the web and on iPhone." }
+      "done": {"title": "That's {brand}", "body": "Check-in with ID documents, billing, UPI collection, WhatsApp, complaints, mess and an assistant that speaks Malayalam, for owners, wardens, residents and parents. On the web and on iPhone."}
     }
   }
 }

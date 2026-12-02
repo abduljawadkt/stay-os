@@ -8,7 +8,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar } from "@/components/common/avatar";
-import { InvoiceChip, KycChip } from "@/components/common/chips";
+import { DocsChip, InvoiceChip } from "@/components/common/chips";
+import { useHasDocuments } from "@/lib/documents";
 import { useUI } from "@/components/shell/ui-store";
 import { useDemo } from "@/lib/store";
 import { useFormat, useRoomKind } from "@/lib/hooks";
@@ -29,6 +30,7 @@ function Row({ icon: Icon, label, children }: { icon: React.ElementType; label: 
 
 export function ResidentDrawer() {
   const t = useTranslations("drawer");
+  const hasDocs = useHasDocuments();
   const kind = useRoomKind();
   const trel = useTranslations("relation");
   const f = useFormat();
@@ -64,7 +66,7 @@ export function ResidentDrawer() {
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="inline-flex h-[22px] items-center gap-1 rounded-full bg-brand-tint px-2 font-mono text-xs font-medium text-brand-tint-fg"><BedDouble className="size-3" aria-hidden />{r.bedId}</span>
-                <KycChip status={r.kyc.status} />
+                <DocsChip has={hasDocs(r)} />
                 {latest && <InvoiceChip inv={latest} today={today} />}
               </div>
             </div>

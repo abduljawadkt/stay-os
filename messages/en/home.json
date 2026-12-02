@@ -21,8 +21,7 @@
         "overdue": "{count} rent invoices overdue",
         "leaves": "{count, plural, one {# leave request} other {# leave requests}} waiting for parents",
         "late": "{count, plural, one {# late entry} other {# late entries}} since last night",
-        "kyc": "{count, plural, one {# new resident needs} other {# new residents need}} KYC",
-        "police": "{count, plural, one {# police verification} other {# police verifications}} not filed",
+        "docs": "{count, plural, one {# resident has} other {# residents have}} no ID document on file",
         "arrivals": "{count, plural, one {# reserved resident} other {# reserved residents}} arriving this week",
         "leaving": "{count, plural, one {# resident} other {# residents}} leaving this month"
       }

@@ -57,9 +57,8 @@ export const STEPS: Step[] = [
 
   // New resident check-in
   { id: "checkin", route: "/dashboard/rooms/?block=C&floor=3", target: "[data-tour=checkin-button]", cta: "doIt", next: async () => { useUI.getState().openCheckIn(demo.checkIn.suggestedBed); await waitFor("[data-tour=checkin-dialog]"); } },
-  { id: "details", target: "[data-tour=checkin-dialog]", next: async () => { await click("[data-tour=checkin-next0]"); await waitFor("[data-tour=kyc-start]"); } },
-  { id: "digilocker", target: "[data-tour=checkin-dialog]", cta: "doIt", next: async () => { await click("[data-tour=kyc-start]"); await waitFor("[data-tour=checkin-next]", 8000, (e) => !(e as HTMLButtonElement).disabled); await sleep(900); } },
-  { id: "verified", target: "[data-tour=checkin-dialog]", next: async () => { await click("[data-tour=checkin-next]"); await waitFor("[data-tour=bed-pick]"); } },
+  { id: "details", target: "[data-tour=checkin-dialog]", next: async () => { await click("[data-tour=checkin-next0]"); await waitFor("[data-tour=docs-step]"); } },
+  { id: "docs", target: "[data-tour=checkin-dialog]", next: async () => { await click("[data-tour=checkin-next]"); await waitFor("[data-tour=bed-pick]"); } },
   { id: "bed", target: "[data-tour=checkin-dialog]", next: async () => { await click("[data-tour=checkin-next2]"); await waitFor("[data-tour=checkin-complete]"); } },
   { id: "confirm", target: "[data-tour=checkin-dialog]", cta: "doIt", next: async () => { await click("[data-tour=checkin-complete]"); await waitFor("[data-tour=checkin-floor]"); await sleep(600); } },
   { id: "floor", target: () => `#room-${demo.checkIn.suggestedBed.split("-").slice(0, 2).join("-")}`, enter: async () => { await click("[data-tour=checkin-floor]", 2000); } },

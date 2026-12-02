@@ -1,7 +1,7 @@
 # StayOS
 
 Hostel and PG management as a SaaS: rent by UPI with WhatsApp reminders, rooms and beds, residents with
-DigiLocker KYC, mess, complaints, gate passes, staff and reports, in English and Malayalam. One static
+ID documents, mess, complaints, gate passes, staff and reports, in English and Malayalam. One static
 Next.js build serves the web app (Vercel) and the iOS app (Capacitor).
 
 ## How it fits together
@@ -102,6 +102,20 @@ the rate card, and emptying it puts the room back on the card (`db/migrations/02
 empty hostel for the rent per bed of each room size it makes (1 to 12 beds per room, or a mix). StayOS admins can do
 what an owner does in Hostel setup, to set a hostel up for them.
 
+Residents can be updated in bulk too (**Residents → Bulk update**): the owner or a warden downloads everyone living here
+as a CSV file, changes details or adds new people on lines without an ID, and uploads it. Every line is checked (bed
+free and in a block for the person's gender, a real mobile number and date, no one added twice), the changes are shown,
+and they are applied all at once or not at all. New people get no
+check-in or deposit bill (their ID documents are added on their page); a different bed moves someone into an empty bed; nobody is checked out by a file
+(`db/migrations/022`, `lib/residents-csv.ts`).
+
+Residents' **ID documents** replace KYC and police verification: at check-in, or later on the resident's Documents tab,
+staff add a photo or PDF (up to 1.5 MB) of an Aadhaar, passport, driving licence, voter ID or college or company ID.
+Photos are made smaller in the browser. Files live in their own table, reachable only through functions that let the
+hostel's owner and wardens, a StayOS admin, and the resident themselves open or add them (staff delete them); lists,
+the dashboard and Ask StayOS use a count per resident to show who has no ID on file (`db/migrations/023`,
+`lib/documents.ts`). The residents table keeps its old `kyc` and `police` columns, unused.
+
 ## Database changes
 
 Schema changes after the first setup live in `db/migrations/` and are applied with `npm run db:migrate -- <file>`.
@@ -146,7 +160,7 @@ npm run tutorial:video -- all --dry     # check every step quickly; screenshots 
 
 The demo hostel is shared. The resident part skips a meal and changes where lunch is had (institute, hostel, which
 block) on screen; it notes how that day was first and puts it back afterwards. The owner part's second clip checks in a
-resident the way a real hostel does (original Aadhaar seen, police reference number): it films a temporary hostel that
+resident the way a real hostel does (a photo of their ID added at check-in): it films a temporary hostel that
 it creates for the demo owner and deletes afterwards, so it needs `DATABASE_URL` in `.env.local`. It records from the
 live site, so deploy app changes before recording. For paid ads, use a human voice-over or a licensed voice service
 instead of edge-tts.

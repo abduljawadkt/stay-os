@@ -19,7 +19,7 @@ const sections: LegalSection[] = [
       [
         "Account details: name, email address, password (stored only as a one-way hash), and your role in each hostel.",
         "Hostel records entered by the hostel: rooms and beds, residents' names, phone numbers, dates of birth, home town, college or employer, parent or guardian contact, check-in and check-out dates.",
-        "Identity checks: the result of an Aadhaar/DigiLocker verification and the last four digits of the Aadhaar number. We do not store full Aadhaar numbers or copies of the card.",
+        "Identity documents: photos or PDFs of a resident's ID (for example a masked Aadhaar, a passport or a driving licence) that the hostel or the resident adds. Only the hostel's owner and wardens and the resident can open them, and the hostel can delete them at any time. We ask hostels to use a masked Aadhaar, with only the last four digits showing.",
         "Rent and payments: invoices, amounts, payment status and the UPI or bank reference. We never see card numbers, UPI PINs or bank passwords.",
         "Day-to-day records: meal skips, complaints and photos attached to them, leave requests, gate entries and exits, visitors, and messages sent through the app.",
         "Technical data needed to keep you signed in and the service secure, such as session tokens and basic request logs.",
@@ -43,8 +43,8 @@ const sections: LegalSection[] = [
       [
         "Inside a hostel, access follows roles. Owners see everything. Wardens see operations but not profit and loss or billing. Residents see their own invoices, room and requests. Parents see their own child's.",
         "One hostel can never see another hostel's data. This is enforced in the database itself, not only in the app.",
-        "Service providers that host and run the service for us, under contract: our database and sign-in provider (Neon, with servers in Singapore), our web host (Vercel), and email delivery. When features are switched on, also WhatsApp, payment gateways and DigiLocker.",
-        "Authorities, when the law requires it, for example police verification of tenants that the hostel itself submits.",
+        "Service providers that host and run the service for us, under contract: our database and sign-in provider (Neon, with servers in Singapore), our web host (Vercel), and email delivery. When features are switched on, also WhatsApp and payment gateways.",
+        "Authorities, when the law requires it.",
       ],
     ],
   },

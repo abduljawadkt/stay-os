@@ -19,10 +19,22 @@ async function login(email) {
   const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   const jwt = (await fetch(`${AUTH}/get-session`, { headers: { ...ORIGIN, cookie } })).headers.get("set-auth-jwt");
   if (!jwt) throw new Error(`no token for ${email}`);
+  emailOf.set(jwt, email);
   return jwt;
 }
+// Tokens are short-lived and a run that waits out sign-in limits can outlast one: an expired token is renewed once
+const emailOf = new Map(), renewed = new Map();
 async function api(jwt, path, init = {}) {
-  const r = await fetch(`${API}/${path}`, { ...init, headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json", prefer: "return=minimal", ...(init.headers || {}) } });
+  jwt = renewed.get(jwt) ?? jwt;
+  const send = (token) => fetch(`${API}/${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", prefer: "return=minimal", ...(init.headers || {}) } });
+  let r = await send(jwt);
+  if (r.status === 401 && emailOf.has(jwt)) {
+    const old = jwt;
+    jwt = await login(emailOf.get(old));
+    for (const [k, v] of renewed) if (v === old) renewed.set(k, jwt);
+    renewed.set(old, jwt);
+    r = await send(jwt);
+  }
   const text = await r.text();
   return { status: r.status, data: text ? JSON.parse(text) : null };
 }
@@ -441,6 +453,67 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
     const back = await imp(owner, [{ row: 2, block: "C", floor: "1", number: "106", beds: "8", rent: "" }], { p_apply: true });
     expect("a file sets a room's own rent, and an empty Rent puts it back on the card",
       fileRentApply.status === 200 && back.status === 200 && (await bedRoom("C-106")).rent === (await org()).rates.beds["8"]);
+
+    // residents from a spreadsheet (db/migrations/022): the owner or a warden; a check first, then every change at once
+    const resOf = async (phone) => (await db.query("select id, name, gender, bed_id, deposit, mess_plan, blood_group, dob::text, occupation, parent, kyc, status from public.residents where org_id = $1 and phone = $2", [SETUP, phone])).rows[0];
+    const bedOf = async (id) => (await db.query("select status, resident_id from public.beds where org_id = $1 and id = $2", [SETUP, id])).rows[0];
+    const impRes = (jwt, rows, apply = false) => rpc(jwt, "import_residents", { p_rows: rows, p_apply: apply });
+    const arun = { row: 2, name: "Arun  K", gender: "m", phone: "98470 12345", bed: "A-101-1", check_in: "2026-11-01", parent_name: "Kumar", parent_phone: "+91 94470 11111", mess: "no", deposit: "5,000" };
+    const byResidentRes = await impRes(resident, [arun]);
+    expect("someone who isn't on the hostel's staff can't update residents from a file", byResidentRes.status >= 400);
+    const messyRes = await impRes(warden, [
+      arun,
+      { row: 3, name: "Meera", gender: "F", phone: "9847012346", bed: "A-101-2" },
+      { row: 4, name: "Ravi", gender: "M", phone: "12345", bed: "A-101-3" },
+      { row: 5, name: "Sam", gender: "M", phone: "9847012347", bed: "A-101-1" },
+      { row: 6, name: "Tom", gender: "M", phone: "9847012348", bed: "Z-1" },
+      { row: 7, name: "Tina", gender: "F", phone: "9847012349", bed: "C-104-1", check_in: "2030-01-01" },
+      { row: 8, id: "R-NOPE", name: "x" },
+    ]);
+    expect("a residents file is checked line by line: a bed in the other gender's block, a bad phone, one bed twice, an unknown bed, a future date, an unknown ID",
+      messyRes.status === 200 && messyRes.data.problems.map((x) => `${x.row}:${x.code}`).join(" ") === "3:gender_block 4:phone 5:bed_twice 6:bed 7:future 8:unknown_id"
+      && messyRes.data.add.map((x) => `${x.name}@${x.bed}`).join() === "Arun K@A-101-1" && !(await resOf("+91 98470 12345")));
+    const addRes = await impRes(warden, [arun, { row: 3, name: "Meera N", gender: "F", phone: "9847012346", bed: "C-104-1", blood: "b +ve", dob: "2004-02-29", occupation: "working", parent_relation: "mother" }], true);
+    const a = await resOf("+91 98470 12345"), m = await resOf("+91 98470 12346");
+    expect("a warden checks new people in from a file: details tidied, beds taken, KYC pending, no bill",
+      addRes.status === 200 && addRes.data.added === 2 && a?.name === "Arun K" && a?.deposit === 5000 && a?.mess_plan === false && a?.parent?.relation === "Guardian"
+      && m?.blood_group === "B+" && m?.dob === "2004-02-29" && m?.occupation === "professional" && m?.parent?.relation === "Mother" && m?.kyc?.status === "pending"
+      && (await bedOf("A-101-1")).resident_id === a?.id && (await db.query("select count(*)::int n from public.invoices where org_id = $1", [SETUP])).rows[0].n === 0);
+    const moveRes = await impRes(owner, [{ row: 2, id: a.id, name: "Arun K", phone: "9847099999", bed: "a-102-1" }], true);
+    expect("a line with an ID changes that resident; a new bed moves them and frees the old one",
+      moveRes.status === 200 && moveRes.data.changed === 1 && moveRes.data.change[0].changes.bed.join() === "A-101-1,A-102-1"
+      && (await bedOf("A-101-1")).status === "vacant" && (await bedOf("A-102-1")).resident_id === a.id && (await resOf("+91 98470 99999"))?.bed_id === "A-102-1");
+    const againRes = await impRes(owner, [{ row: 2, name: "Meera N", gender: "F", phone: "9847012346", bed: "C-104-2" }, { row: 3, name: "Joe", gender: "M", phone: "9847012350", bed: "A-102-1" }]);
+    expect("the same person can't be added twice, and nobody moves into a bed someone sleeps in",
+      againRes.data?.problems?.map((x) => `${x.row}:${x.code}`).join(" ") === "2:phone_exists 3:bed_taken");
+    const demoRes = await api(owner, "rpc/import_residents", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_rows: [arun] }) });
+    expect("the shared live demo's residents can't be changed from a file", demoRes.status >= 400);
+
+    // ID documents in place of KYC and police verification (db/migrations/023)
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const addDoc = (jwt, body) => rpc(jwt, "add_resident_document", { p_resident: a.id, p_kind: "aadhaar", p_file_name: "aadhaar.png", p_mime: "image/png", p_data: png, ...body });
+    const added = await addDoc(warden, {});
+    const listOwner = await rpc(owner, "resident_documents_list", { p_resident: a.id });
+    const fileOwner = await rpc(owner, "resident_document_file", { p_id: added.data });
+    const counts = await rpc(owner, "resident_document_counts", {});
+    expect("a warden adds a resident's ID document; the list carries no file, opening it does, and the counts follow",
+      added.status === 200 && listOwner.data?.length === 1 && listOwner.data[0].kind === "aadhaar" && !("data" in listOwner.data[0])
+      && fileOwner.data?.data === png && counts.data?.[a.id] === 1);
+    const outsider = await rpc(resident, "resident_documents_list", { p_resident: a.id });
+    const outsiderFile = await rpc(resident, "resident_document_file", { p_id: added.data });
+    expect("someone who isn't the hostel's staff or that resident can't see their documents", outsider.status >= 400 && outsiderFile.status >= 400);
+    const badDocs = await Promise.all([
+      addDoc(warden, { p_mime: "text/html", p_data: "data:text/html;base64,PGgxPg==" }),
+      addDoc(warden, { p_data: "data:image/jpeg;base64,AAAA" }),
+      addDoc(warden, { p_kind: "selfie" }),
+      addDoc(warden, { p_data: "data:image/png;base64," + "A".repeat(2_200_000) }),
+      api(owner, "rpc/add_resident_document", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_resident: "R-1", p_kind: "aadhaar", p_file_name: "a.png", p_mime: "image/png", p_data: png }) }),
+    ]);
+    expect("a file that isn't a photo or PDF, a mismatched file, an unknown kind, a file over 1.5 MB, or one in the live demo is refused", badDocs.every((r) => r.status >= 400));
+    const residentDelete = await rpc(resident, "delete_resident_document", { p_id: added.data });
+    const removedDoc = await rpc(warden, "delete_resident_document", { p_id: added.data });
+    expect("staff remove a document; nobody else can", residentDelete.status >= 400 && removedDoc.status < 300
+      && (await rpc(owner, "resident_documents_list", { p_resident: a.id })).data?.length === 0);
   } finally {
     await db.query("delete from public.orgs where id = $1", [SETUP]);
     await db.end();

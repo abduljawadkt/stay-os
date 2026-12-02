@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, CheckCircle2, FileText, Fingerprint, Loader2, MapPin, ShieldCheck, BedDouble } from "lucide-react";
+import { toast } from "sonner";
+import { Check, FileText, IdCard, BedDouble } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useUI } from "@/components/shell/ui-store";
 import { useDemo } from "@/lib/store";
@@ -22,10 +22,11 @@ import { roomById, daysInMonth } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { demo } from "@/config/demo";
 import { hostel, type Resident } from "@/data";
+import { DocPicker, type PendingDoc } from "./id-documents";
+import { addDocument } from "@/lib/documents";
 import { cn } from "@/lib/utils";
 
 type Step = 0 | 1 | 2 | 3 | 4;
-const KYC_STEPS = ["connect", "otp", "consent", "fetch"] as const;
 
 const blockGender = (block: string) => hostel.blocks.find((b) => b.id === block)?.gender;
 /** "C" or "A, B": the blocks for a gender, or every block when none is set aside for it. */
@@ -44,6 +45,7 @@ function indianMobile(raw: string) {
 
 export function CheckInDialog() {
   const t = useTranslations("checkin");
+  const td = useTranslations("idDocs");
   const kind = useRoomKind();
   const f = useFormat();
   const router = useRouter();
@@ -54,29 +56,28 @@ export function CheckInDialog() {
   const checkIn = useDemo((s) => s.checkIn);
 
   const preset = demo.checkIn;
-  // Sample hostels open the form filled with a made-up resident and simulate DigiLocker. A real hostel starts empty
-  // and records only what the office actually checked.
+  // Sample hostels open the form filled with a made-up resident who comes with a sample Aadhaar. A real hostel starts
+  // empty; ID documents chosen here are sent once the resident is checked in.
   const sample = useIsSample();
   const [step, setStep] = useState<Step>(0);
   type Form = {
     name: string; phone: string; institution: string; occupation: "student" | "professional"; parentName: string; parentPhone: string;
-    relation: Resident["parent"]["relation"]; gender: "M" | "F"; dob: string; bloodGroup: string; hometown: string; aadhaarLast4: string; aadhaarSeen: boolean;
+    relation: Resident["parent"]["relation"]; gender: "M" | "F"; dob: string; bloodGroup: string; hometown: string;
   };
   const blank = (preBed?: (typeof beds)[number] | null): Form => {
     const gender = (preBed ? blockGender(preBed.block) : undefined) ?? (sample ? (preset.gender as "M" | "F") : hostel.blocks[0]?.gender ?? "M");
     if (sample) return {
       name: preBed?.reservation?.name ?? preset.name, phone: preBed?.reservation?.phone ?? preset.phone, institution: preset.institution, occupation: preset.occupation as "student" | "professional",
       parentName: preset.parent.name, parentPhone: preset.parent.phone, relation: "Father", gender, dob: preset.dob, bloodGroup: preset.bloodGroup, hometown: preset.hometown,
-      aadhaarLast4: preset.aadhaarLast4, aadhaarSeen: false,
     };
     return {
       name: preBed?.reservation?.name ?? "", phone: preBed?.reservation?.phone ?? "", institution: "", occupation: "student", parentName: "", parentPhone: "", relation: "Father",
-      gender, dob: "", bloodGroup: "", hometown: "", aadhaarLast4: "", aadhaarSeen: false,
+      gender, dob: "", bloodGroup: "", hometown: "",
     };
   };
   const [form, setForm] = useState<Form>(() => blank());
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [kyc, setKyc] = useState<number>(-1); // -1 idle, 0..3 running, 4 done
+  const [pending, setPending] = useState<PendingDoc[]>([]);
   const [bed, setBed] = useState<string>("");
   const [mess, setMess] = useState(true);
   const [welcomeOn, setWelcome] = useState(true);
@@ -89,7 +90,7 @@ export function CheckInDialog() {
 
   useEffect(() => {
     if (!open) return;
-    setStep(0); setKyc(-1); setErrors({}); setCreatedId(null);
+    setStep(0); setPending([]); setErrors({}); setCreatedId(null);
     const preBed = bedId ? beds.find((b) => b.id === bedId) : null;
     setForm(blank(preBed));
     setBed(bedId ?? "");
@@ -109,10 +110,6 @@ export function CheckInDialog() {
     if (step === 2 && !bed && options[0]) setBed(options[0].id);
   }, [step, bed, options]);
 
-  const runKyc = () => {
-    setKyc(0);
-    KYC_STEPS.forEach((_, i) => timers.current.push(setTimeout(() => setKyc(i + 1), 750 * (i + 1))));
-  };
   const validate = () => {
     const e: Record<string, string> = {};
     // "98470 12345", "098470 12345" or "+91 9847012345" all become "+91 98470 12345" (what WhatsApp and UPI need)
@@ -127,8 +124,6 @@ export function CheckInDialog() {
     return Object.keys(e).length === 0;
   };
 
-  const last4Ok = /^\d{4}$/.test(form.aadhaarLast4);
-  const kycDone = sample ? kyc === 4 : form.aadhaarSeen && last4Ok;
 
   const room = bed ? roomById[bed.split("-").slice(0, 2).join("-")] : null;
   const today = todayISO();
@@ -142,16 +137,27 @@ export function CheckInDialog() {
     const id = checkIn({
       name: form.name.trim(), gender: form.gender, phone: form.phone.trim(), dob: form.dob || null, bloodGroup: form.bloodGroup.trim(), hometown: form.hometown.trim(), occupation: form.occupation,
       institution: form.institution.trim(), parent: { name: form.parentName.trim(), relation: form.relation, phone: form.parentPhone.trim() },
-      kyc: kycDone
-        ? { status: "verified", method: sample ? "digilocker" : "offline", aadhaarLast4: form.aadhaarLast4, verifiedOn: today }
-        : { status: "pending", method: "offline", aadhaarLast4: last4Ok ? form.aadhaarLast4 : "", verifiedOn: null },
+      // KYC isn't used any more; a sample hostel's made-up resident counts as having their sample Aadhaar on file
+      kyc: sample
+        ? { status: "verified", method: "digilocker", aadhaarLast4: preset.aadhaarLast4, verifiedOn: today }
+        : { status: "pending", method: "offline", aadhaarLast4: "", verifiedOn: null },
       bedId: bed, messPlan: mess, sendWelcome: welcome,
     });
     setCreatedId(id);
     setStep(4);
+    // the files go up once the resident exists; a failure is reported but the check-in stands
+    const files = pending;
+    if (files.length && org?.id && !org.is_demo) {
+      const name = form.name.trim().split(" ")[0];
+      Promise.allSettled(files.map((d) => addDocument(org.id, id, d.kind, d.file))).then((done) => {
+        const saved = done.filter((x) => x.status === "fulfilled").length;
+        if (saved) toast(td("saved", { n: saved }));
+        if (saved < done.length) toast.error(td("saveFailed", { name }));
+      });
+    }
   };
 
-  const steps = [t("steps.details"), t("steps.kyc"), t("steps.bed"), t("steps.confirm")];
+  const steps = [t("steps.details"), t("steps.docs"), t("steps.bed"), t("steps.confirm")];
   const created = createdId ? residents.find((r) => r.id === createdId) : null;
 
   return (
@@ -234,68 +240,16 @@ export function CheckInDialog() {
                 </div>
               )}
 
-              {step === 1 && !sample && (
-                <div className="rounded-lg border border-line p-4">
-                  <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-tint text-brand-tint-fg"><Fingerprint className="size-5" aria-hidden /></span>
+              {step === 1 && (
+                <div className="rounded-lg border border-line p-4" data-tour="docs-step">
+                  <div className="mb-4 flex items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-tint text-brand-tint-fg"><IdCard className="size-5" aria-hidden /></span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-fg">{t("kycReal.title")}</p>
-                      <p className="mt-0.5 text-small text-fg-2">{t("kycReal.body")}</p>
+                      <p className="text-sm font-semibold text-fg">{td("title")}</p>
+                      <p className="mt-0.5 text-small text-fg-2">{t("docs.body", { name: form.name.split(" ")[0] || "—" })}</p>
                     </div>
                   </div>
-                  <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
-                    <Field id="ci-last4" label={t("kycReal.last4")} error={form.aadhaarLast4 && !last4Ok ? t("kycReal.last4Error") : undefined}>
-                      <Input id="ci-last4" value={form.aadhaarLast4} inputMode="numeric" maxLength={4} autoComplete="off" className="font-mono tnum"
-                        onChange={(e) => setForm({ ...form, aadhaarLast4: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-invalid={!!form.aadhaarLast4 && !last4Ok} />
-                    </Field>
-                    <label htmlFor="ci-seen" className="flex items-start gap-2.5 self-end pb-2 text-sm text-fg">
-                      <Checkbox id="ci-seen" checked={form.aadhaarSeen} onCheckedChange={(v) => setForm({ ...form, aadhaarSeen: v === true })} className="mt-0.5" />
-                      <span>{t("kycReal.seen", { name: form.name.split(" ")[0] || "—" })}</span>
-                    </label>
-                  </div>
-                  <p className="mt-3 text-xs text-fg-3">{t("kycReal.note")}</p>
-                </div>
-              )}
-
-              {step === 1 && sample && (
-                <div data-tour="digilocker">
-                  <div className="rounded-lg border border-line p-4">
-                    <div className="flex items-start gap-3">
-                      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-tint text-brand-tint-fg"><Fingerprint className="size-5" aria-hidden /></span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-fg">{t("kyc.title")}</p>
-                        <p className="mt-0.5 text-small text-fg-2">{t("kyc.body", { phone: form.phone })}</p>
-                      </div>
-                      {kyc === -1 && <Button variant="primary" onClick={runKyc} data-tour="kyc-start">{t("kyc.start")}</Button>}
-                      {kyc === 4 && <Badge variant="success"><ShieldCheck aria-hidden /> {t("kyc.verified")}</Badge>}
-                    </div>
-                    {kyc >= 0 && (
-                      <ol className="mt-4 space-y-2.5 border-t border-line pt-4" aria-live="polite">
-                        {KYC_STEPS.map((k, i) => (
-                          <li key={k} className={cn("flex items-center gap-2.5 text-sm transition-colors", kyc > i ? "text-fg" : kyc === i ? "text-fg" : "text-fg-3")}>
-                            {kyc > i ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : kyc === i ? <Loader2 className="size-4 animate-spin text-brand" aria-hidden /> : <span className="size-4 rounded-full border border-line-strong" aria-hidden />}
-                            {t(`kyc.${k}`, { last4: preset.aadhaarLast4 })}
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
-                  <AnimatePresence>
-                    {kyc === 4 && (
-                      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-4 flex gap-4 rounded-lg border border-success/40 bg-success-tint/50 p-4">
-                        <div className="grid h-[88px] w-[72px] shrink-0 place-items-center rounded-md bg-surface text-lg font-semibold text-fg-2 ring-1 ring-line">
-                          {form.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
-                        </div>
-                        <dl className="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-2 text-small">
-                          <div className="col-span-2"><dt className="text-xs text-fg-3">{t("kyc.name")}</dt><dd className="font-medium text-fg">{form.name}</dd></div>
-                          <div><dt className="text-xs text-fg-3">{t("kyc.dob")}</dt><dd className="text-fg tnum">{f.date(preset.dob)}</dd></div>
-                          <div><dt className="text-xs text-fg-3">{t("kyc.aadhaar")}</dt><dd className="font-mono text-fg">XXXX XXXX {preset.aadhaarLast4}</dd></div>
-                          <div className="col-span-2"><dt className="text-xs text-fg-3">{t("kyc.address")}</dt><dd className="flex items-start gap-1 text-fg"><MapPin className="mt-0.5 size-3 shrink-0 text-fg-3" aria-hidden />{preset.address}</dd></div>
-                        </dl>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                  {kyc === 4 && <p className="mt-3 text-xs text-fg-3">{t("kyc.note")}</p>}
+                  <DocPicker value={pending} onChange={setPending} sampleNote={sample} />
                 </div>
               )}
 
@@ -344,7 +298,8 @@ export function CheckInDialog() {
                     <ToggleRow id="ci-mess" label={t("confirm.messPlan")} hint={t("confirm.messHint", { fee: f.inr(hostel.messFee) })} checked={mess} onChange={setMess} />
                     {waOn && <ToggleRow id="ci-wa" label={t("confirm.welcome")} hint={t("confirm.welcomeHint")} checked={welcome} onChange={setWelcome} />}
                   </div>
-                  <p className="flex items-start gap-2 rounded-md bg-surface-2 p-3 text-small text-fg-2"><FileText className="mt-0.5 size-4 shrink-0" aria-hidden />{t("confirm.police")}</p>
+                  <p className="flex items-start gap-2 rounded-md bg-surface-2 p-3 text-small text-fg-2"><FileText className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    {sample || pending.length ? t("confirm.docs", { n: sample ? pending.length + 1 : pending.length }) : t("confirm.noDocs")}</p>
                 </div>
               )}
 
@@ -365,7 +320,7 @@ export function CheckInDialog() {
         <div className={cn("flex items-center justify-between gap-2 border-t border-line bg-surface-2/60 px-6 py-4", step === 4 ? "flex-col-reverse items-stretch sm:flex-row sm:items-center" : "flex-wrap")}>
           {step === 4 ? (
             <>
-              <Button variant="quiet" onClick={() => { close(); router.push(`/dashboard/residents/profile/?id=${createdId}&tab=police`); }}>{t("done.police")}</Button>
+              <Button variant="quiet" onClick={() => { close(); router.push(`/dashboard/residents/profile/?id=${createdId}&tab=documents`); }}>{t("done.docs")}</Button>
               <Button variant="primary" data-tour="checkin-floor" onClick={() => { const b = created?.bedId ?? ""; close(); router.push(`/dashboard/rooms/?block=${b[0]}&floor=${b[2]}&room=${b.split("-").slice(0, 2).join("-")}`); }}>{t("done.floor")}</Button>
             </>
           ) : (
@@ -374,8 +329,8 @@ export function CheckInDialog() {
               {step === 0 && <Button variant="primary" onClick={() => validate() && setStep(1)} data-tour="checkin-next0">{t("next")}</Button>}
               {step === 1 && (
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
-                  {!kycDone && <Button variant="quiet" onClick={() => setStep(2)}>{t("kyc.later")}</Button>}
-                  <Button variant="primary" disabled={!kycDone} onClick={() => setStep(2)} data-tour="checkin-next">{t("next")}</Button>
+                  {!sample && pending.length === 0 && <Button variant="quiet" onClick={() => setStep(2)}>{t("docs.later")}</Button>}
+                  <Button variant="primary" disabled={!sample && pending.length === 0} onClick={() => setStep(2)} data-tour="checkin-next">{t("next")}</Button>
                 </div>
               )}
               {step === 2 && <Button variant="primary" disabled={!bed} onClick={() => setStep(3)} data-tour="checkin-next2">{t("next")}</Button>}

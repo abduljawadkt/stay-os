@@ -63,7 +63,7 @@ const sections: LegalSection[] = [
   {
     title: "Third-party services",
     body: [
-      "Some features rely on other providers, for example UPI apps and banks, WhatsApp, DigiLocker, email delivery, and our hosting and database providers. Their own terms apply to how they handle your use of them, and we are not responsible for their outages.",
+      "Some features rely on other providers, for example UPI apps and banks, WhatsApp, email delivery, and our hosting and database providers. Their own terms apply to how they handle your use of them, and we are not responsible for their outages.",
     ],
   },
   {

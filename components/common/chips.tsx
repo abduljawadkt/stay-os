@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { invoiceState, sla } from "@/lib/selectors";
 import { useFormat } from "@/lib/hooks";
-import type { Channel, Complaint, Invoice, LeaveRequest, Resident } from "@/data";
+import type { Channel, Complaint, Invoice, LeaveRequest } from "@/data";
 
 export function InvoiceChip({ inv, today }: { inv: Invoice; today: string }) {
   const t = useTranslations("invoiceState");
@@ -16,16 +16,11 @@ export function InvoiceChip({ inv, today }: { inv: Invoice; today: string }) {
   return <Badge variant="neutral" dot>{t("due", { days })}</Badge>;
 }
 
-export function KycChip({ status }: { status: Resident["kyc"]["status"] }) {
-  const t = useTranslations("kyc");
-  if (status === "verified") return <Badge variant="success"><ShieldCheck aria-hidden />{t("verified")}</Badge>;
-  if (status === "manual") return <Badge variant="neutral">{t("manual")}</Badge>;
-  return <Badge variant="warning"><ShieldAlert aria-hidden />{t("pending")}</Badge>;
-}
-
-export function PoliceChip({ status }: { status: Resident["police"]["status"] }) {
-  const t = useTranslations("police");
-  return <Badge variant={status === "approved" ? "success" : status === "submitted" ? "brand" : "warning"} dot>{t(status)}</Badge>;
+/** Whether a resident's ID document is on file (db/migrations/023). Nothing while the counts load. */
+export function DocsChip({ has }: { has: boolean | null }) {
+  const t = useTranslations("idDocs");
+  if (has === null) return null;
+  return has ? <Badge variant="success"><ShieldCheck aria-hidden />{t("onFile")}</Badge> : <Badge variant="warning"><ShieldAlert aria-hidden />{t("missing")}</Badge>;
 }
 
 export function ChannelBadge({ channel, compact }: { channel: Channel; compact?: boolean }) {

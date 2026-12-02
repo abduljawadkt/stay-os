@@ -401,8 +401,9 @@ flow("Owner checks in a new resident; the warden sees them", async () => {
     await own.page.locator('[data-tour="checkin-button"]').click();
     await own.page.locator("#ci-name").fill(name);
     await own.page.locator('[data-tour="checkin-next0"]').click();
-    await own.page.locator('[data-tour="kyc-start"]').click();
-    await eventually(own.page, () => own.page.locator('[data-tour="checkin-next"]').isEnabled(), "KYC finished", { timeout: 20000, reloadEvery: 1e9 });
+    // ID documents: the sample hostel's resident comes with a sample Aadhaar, so the step can go on at once
+    await own.page.locator('[data-tour="docs-step"]').waitFor();
+    await eventually(own.page, () => own.page.locator('[data-tour="checkin-next"]').isEnabled(), "ID step ready", { timeout: 20000, reloadEvery: 1e9 });
     await own.page.locator('[data-tour="checkin-next"]').click();
     await own.page.locator('[data-tour="checkin-next2"]').click();
     await own.page.locator('[data-tour="checkin-complete"]').click();

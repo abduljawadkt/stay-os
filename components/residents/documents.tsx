@@ -7,13 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Button } from "@/components/ui/button";
 import { useFormat } from "@/lib/hooks";
 import { hostel, type Resident } from "@/data";
-import { brand } from "@/config/brand";
 import { initials } from "@/lib/format";
 import { roomById, curfewLabel } from "@/lib/selectors";
 import { useIsSample } from "@/lib/session";
 import { roomKindEn } from "@/lib/format";
 
-export type DocKind = "police" | "aadhaar" | "agreement" | "id";
+export type DocKind = "aadhaar" | "agreement" | "id";
 
 /** A PDF-viewer look around an A4 page rendered in HTML. Download and print use the browser's print-to-PDF. */
 export function DocumentViewer({ open, onOpenChange, resident, kind }: { open: boolean; onOpenChange: (o: boolean) => void; resident: Resident; kind: DocKind }) {
@@ -45,7 +44,6 @@ export function DocumentViewer({ open, onOpenChange, resident, kind }: { open: b
           <div className="mx-auto origin-top" style={{ width: 794 * zoom }}>
             <div style={{ transform: `scale(${zoom})`, transformOrigin: "top left", width: 794 }}>
               <div className="print-area bg-white text-[#1a1a1a] shadow-lg" style={{ width: 794, minHeight: 1123, padding: 56, fontFamily: "var(--font-geist), var(--font-ml), sans-serif" }}>
-                {kind === "police" && <PoliceForm r={resident} />}
                 {kind === "aadhaar" && <AadhaarSummary r={resident} />}
                 {kind === "agreement" && <Agreement r={resident} />}
                 {kind === "id" && <IdCard r={resident} />}
@@ -69,82 +67,12 @@ function Field({ label, value, mono }: { label: string; value: string; mono?: bo
   );
 }
 
-/** How the identity was checked, in the words a police form needs. */
-function identityLine(r: Resident, date: (d: string) => string) {
-  if (r.kyc.status !== "verified") return "Pending";
-  return `${r.kyc.method === "digilocker" ? "DigiLocker" : "Original Aadhaar card seen"}, ${date(r.kyc.verifiedOn ?? r.checkInDate)}`;
-}
-
-function PoliceForm({ r }: { r: Resident }) {
-  const f = useFormat();
-  // sample hostels have a made-up station; a real hostel's form leaves it to be written in
-  const sample = useIsSample();
-  const digilocker = r.kyc.status === "verified" && r.kyc.method === "digilocker";
-  const room = roomById[r.bedId.split("-").slice(0, 2).join("-")];
-  return (
-    <div className="text-[13px] leading-relaxed">
-      <div className="flex items-start justify-between border-b-2 border-[#1a1a1a] pb-3">
-        <div>
-          <p className="text-[11px] tracking-wide text-[#6b6a64] uppercase">Form · Tenant / paying guest verification</p>
-          <h2 className="mt-1 text-[20px] font-semibold">Application for police verification of resident</h2>
-          <p className="mt-1 text-[12px] text-[#4a4944]">To: The Station House Officer, {sample ? "Nadakkavu Police Station, Kozhikode City" : "______________________ Police Station"}</p>
-        </div>
-        <div className="grid h-[118px] w-[96px] place-items-center border border-[#bdbab2] bg-[#f4f3f0] text-center text-[11px] text-[#6b6a64]">
-          <div>
-            <p className="text-[26px] font-semibold text-[#3c3b37]">{initials(r.name)}</p>
-            <p className="mt-1 px-1">{digilocker ? "Photo from DigiLocker" : "Paste photo"}</p>
-          </div>
-        </div>
-      </div>
-      <h3 className="mt-5 text-[12px] font-semibold tracking-wide uppercase">1. Owner / operator</h3>
-      <div className="grid grid-cols-2 gap-x-8">
-        <Field label="Name of establishment" value={hostel.name} />
-        <Field label="Owner" value={hostel.owner.name} />
-        <Field label="Address" value={hostel.address} />
-        <Field label="Phone" value={hostel.owner.phone} />
-      </div>
-      <h3 className="mt-5 text-[12px] font-semibold tracking-wide uppercase">2. Resident</h3>
-      <div className="grid grid-cols-2 gap-x-8">
-        <Field label="Full name" value={r.name} />
-        <Field label="Father's / guardian's name" value={fatherOf(r)} />
-        <Field label="Date of birth" value={r.dob ? f.date(r.dob) : ""} />
-        <Field label="Gender" value={r.gender === "F" ? "Female" : "Male"} />
-        <Field label="Permanent address" value={sample ? `${r.hometown}, Kerala` : r.hometown} />
-        <Field label="Mobile" value={r.phone} />
-        <Field label="Aadhaar (masked)" value={r.kyc.aadhaarLast4 ? `XXXX XXXX ${r.kyc.aadhaarLast4}` : ""} mono />
-        <Field label="Identity verified" value={identityLine(r, f.date)} />
-        <Field label="Occupation" value={r.institution} />
-        <Field label="Blood group" value={r.bloodGroup} />
-      </div>
-      <h3 className="mt-5 text-[12px] font-semibold tracking-wide uppercase">3. Stay details</h3>
-      <div className="grid grid-cols-2 gap-x-8">
-        <Field label="Room / bed" value={`${r.bedId} (${roomKindEn(room.capacity)} room)`} mono />
-        <Field label="Date of occupancy" value={f.date(r.checkInDate)} />
-        <Field label="Emergency contact" value={`${r.parent.name}, ${r.parent.phone}`} />
-        <Field label="Purpose of stay" value={r.occupation === "student" ? "Studies" : "Employment"} />
-      </div>
-      <h3 className="mt-5 text-[12px] font-semibold tracking-wide uppercase">4. Declaration</h3>
-      <p className="mt-2 text-[12px] text-[#3c3b37]">
-        I confirm that the details above are true to the best of my knowledge
-        {r.kyc.status !== "verified" ? "." : digilocker
-          ? " and that the identity of the resident was verified with the original Aadhaar record through DigiLocker before occupancy."
-          : " and that I have seen the resident's original Aadhaar card."}
-      </p>
-      <div className="mt-14 grid grid-cols-2 gap-16 text-[12px]">
-        <div className="border-t border-[#1a1a1a] pt-1.5">Signature of owner / warden</div>
-        <div className="border-t border-[#1a1a1a] pt-1.5">Signature of resident</div>
-      </div>
-      <p className="mt-16 border-t border-[#d9d6cf] pt-2 text-[10px] text-[#8a8880]">Prepared with {brand.name} on {f.date(Date.now())} for submission at the police station. Reference {r.id}.</p>
-    </div>
-  );
-}
-
 function AadhaarSummary({ r }: { r: Resident }) {
   const f = useFormat();
   return (
     <div>
-      <p className="text-[11px] tracking-wide text-[#6b6a64] uppercase">DigiLocker · issued document summary</p>
-      <h2 className="mt-1 text-[20px] font-semibold">Aadhaar verification record</h2>
+      <p className="text-[11px] tracking-wide text-[#6b6a64] uppercase">Sample document · masked Aadhaar</p>
+      <h2 className="mt-1 text-[20px] font-semibold">Aadhaar (masked)</h2>
       <div className="mt-6 flex gap-6 rounded-md border border-[#d9d6cf] p-5">
         <div className="grid h-[118px] w-[96px] place-items-center bg-[#f4f3f0] text-[26px] font-semibold text-[#3c3b37]">{initials(r.name)}</div>
         <div className="grid flex-1 grid-cols-2 gap-x-8">
@@ -153,10 +81,10 @@ function AadhaarSummary({ r }: { r: Resident }) {
           <Field label="Gender" value={r.gender === "F" ? "Female" : "Male"} />
           <Field label="Aadhaar" value={`XXXX XXXX ${r.kyc.aadhaarLast4}`} mono />
           <Field label="Address" value={`${r.hometown}, Kerala`} />
-          <Field label="Verified on" value={f.date(r.kyc.verifiedOn ?? r.checkInDate)} />
+          <Field label="Added on" value={f.date(r.kyc.verifiedOn ?? r.checkInDate)} />
         </div>
       </div>
-      <p className="mt-6 text-[12px] text-[#3c3b37]">Fetched with the resident&apos;s consent through DigiLocker. Only the last four digits of the Aadhaar number are stored, as required by UIDAI guidelines.</p>
+      <p className="mt-6 text-[12px] text-[#3c3b37]">A made-up resident&apos;s document in this sample hostel. In your own hostel, staff add a photo or PDF of each resident&apos;s ID, ideally a masked Aadhaar with only the last four digits showing.</p>
     </div>
   );
 }

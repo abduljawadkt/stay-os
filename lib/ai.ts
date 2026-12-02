@@ -5,9 +5,11 @@ import {
 } from "./selectors";
 import { demo } from "@/config/demo";
 import type { BlockId, Meal } from "@/data";
+import { hasDocuments, useDocCountsStore } from "./documents";
+import { isSampleOrg, useSession } from "./session";
 
 export type Intent =
-  | "dues" | "vacant" | "profit" | "waste" | "late" | "complaints" | "electricity" | "headcount" | "police" | "occupancy" | "leave";
+  | "dues" | "vacant" | "profit" | "waste" | "late" | "complaints" | "electricity" | "headcount" | "docs" | "occupancy" | "leave";
 
 export type Answer =
   | { intent: "dues"; total: number; count: number; rows: { name: string; bed: string; amount: number; days: number }[]; invoiceIds: string[]; remindCount: number }
@@ -18,7 +20,7 @@ export type Answer =
   | { intent: "complaints"; open: number; breached: { id: string; title: string; room: string; over: number }[]; risk: number }
   | { intent: "electricity"; month: string; prev: string; cur: number; last: number; change: number }
   | { intent: "headcount"; meal: Meal; cooking: number; enrolled: number; skipped: number; all: { meal: Meal; cooking: number }[] }
-  | { intent: "police"; rows: { id: string; name: string; bed: string; since: string }[] }
+  | { intent: "docs"; rows: { id: string; name: string; bed: string; since: string }[] }
   | { intent: "occupancy"; rate: number; occupied: number; leaving: number; arriving: number; projected: number }
   | { intent: "leave"; rows: { name: string; bed: string; to: string; destination: string }[]; awaiting: number };
 
@@ -34,7 +36,7 @@ const RULES: [Intent, RegExp][] = [
   ["headcount", /\b(lunch|dinner|breakfast|snacks|headcount|how many.*(eat|eating)|kitchen)|ഉച്ച|അത്താഴ|പ്രഭാത|എത്ര പേർ.*(കഴിക്ക|ഭക്ഷണ)|അടുക്കള/i],
   ["late", /\b(late|curfew|after (10|ten)|night)|വൈകി|രാത്രി|കർഫ്യൂ/i],
   ["complaints", /\b(complaints?|sla|breach|tickets?|repairs?)|പരാതി/i],
-  ["police", /\b(police|verification|kyc)|പോലീസ്|വെരിഫിക്കേഷൻ/i],
+  ["docs", /\b(id proof|id document|documents?|aadhaar|aadhar|kyc|police|verification)\b|ഐഡി|ആധാർ|രേഖ|പോലീസ്|വെരിഫിക്കേഷൻ/i],
   ["leave", /\b(on leave|leave|who.*(home|away)|gate pass)|ലീവ്|അവധി|വീട്ടിൽ/i],
   ["occupancy", /\b(occupancy|occupied|forecast|december|next month|vacanc)|താമസ നിരക്ക്|ഒക്യുപൻസി|ഡിസംബർ/i],
 ];
@@ -122,8 +124,13 @@ export function answer(intent: Intent, q: string, s: DemoState, nowIso: string):
       const h = hc.find((x) => x.meal === meal)!;
       return { intent, meal, cooking: h.cooking, enrolled: h.enrolled, skipped: h.skipped, all: hc.map((x) => ({ meal: x.meal, cooking: x.cooking })) };
     }
-    case "police": {
-      const rows = s.residents.filter((r) => r.status !== "checked_out" && r.police.status === "pending").map((r) => ({ id: r.id, name: r.name, bed: r.bedId, since: r.checkInDate }));
+    case "docs": {
+      // residents with no ID document on file (db/migrations/023); sample hostels answer from their made-up residents
+      const org = useSession.getState().org;
+      const counts = useDocCountsStore.getState();
+      const rows = s.residents
+        .filter((r) => r.status !== "checked_out" && hasDocuments(r, isSampleOrg(org), counts, org?.id) === false)
+        .map((r) => ({ id: r.id, name: r.name, bed: r.bedId, since: r.checkInDate }));
       return { intent, rows };
     }
     case "occupancy": {

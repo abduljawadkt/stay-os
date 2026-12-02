@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, Plus, Search, SearchX, Download } from "luci
 import { Card, PageHeader } from "@/components/common/card";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/common/states";
 import { Avatar } from "@/components/common/avatar";
-import { InvoiceChip, KycChip, PoliceChip } from "@/components/common/chips";
+import { DocsChip, InvoiceChip } from "@/components/common/chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,10 +17,12 @@ import { useBlockName, useFormat, useScreenState } from "@/lib/hooks";
 import { invoiceState, blockIds } from "@/lib/selectors";
 import { todayISO } from "@/lib/clock";
 import { downloadCsv } from "@/lib/export";
+import { ResidentsBulk } from "./residents-file";
+import { useHasDocuments } from "@/lib/documents";
 import type { Invoice } from "@/data";
 import { cn } from "@/lib/utils";
 
-const FILTERS = ["all", "overdue", "kyc", "police", "notice", "checked_out"] as const;
+const FILTERS = ["all", "overdue", "docs", "notice", "checked_out"] as const;
 type Filter = (typeof FILTERS)[number];
 const PAGE = 25;
 
@@ -34,7 +36,10 @@ export function ResidentsScreen() {
   const invoices = useDemo((s) => s.invoices);
   const openCheckIn = useUI((s) => s.openCheckIn);
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<Filter>((params.get("filter") as Filter) || "all");
+  // older links said kyc or police: both now mean "ID document missing"
+  const asked = params.get("filter");
+  const [filter, setFilter] = useState<Filter>(asked === "kyc" || asked === "police" ? "docs" : FILTERS.includes(asked as Filter) ? (asked as Filter) : "all");
+  const hasDocs = useHasDocuments();
   const [block, setBlock] = useState("all");
   const blockName = useBlockName();
   const [page, setPage] = useState(0);
@@ -59,30 +64,28 @@ export function ResidentsScreen() {
   const counts = useMemo(() => {
     const cur = residents.filter((r) => r.status !== "checked_out");
     return {
-      all: cur.length, overdue: cur.filter((r) => overdueIds.has(r.id)).length, kyc: cur.filter((r) => r.kyc.status === "pending").length,
-      police: cur.filter((r) => r.police.status === "pending").length, notice: cur.filter((r) => r.status === "notice").length,
+      all: cur.length, overdue: cur.filter((r) => overdueIds.has(r.id)).length, docs: cur.filter((r) => hasDocs(r) === false).length, notice: cur.filter((r) => r.status === "notice").length,
       checked_out: residents.filter((r) => r.status === "checked_out").length,
     } as Record<Filter, number>;
-  }, [residents, overdueIds]);
+  }, [residents, overdueIds, hasDocs]);
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return residents
       .filter((r) => (filter === "checked_out" ? r.status === "checked_out" : r.status !== "checked_out"))
       .filter((r) => filter !== "overdue" || overdueIds.has(r.id))
-      .filter((r) => filter !== "kyc" || r.kyc.status === "pending")
-      .filter((r) => filter !== "police" || r.police.status === "pending")
+      .filter((r) => filter !== "docs" || hasDocs(r) === false)
       .filter((r) => filter !== "notice" || r.status === "notice")
       .filter((r) => block === "all" || r.bedId.split("-")[0] === block)
       .filter((r) => !s || r.name.toLowerCase().includes(s) || r.bedId.toLowerCase().includes(s) || r.phone.replace(/\s/g, "").includes(s.replace(/\s/g, "")) || r.institution.toLowerCase().includes(s))
       .sort((a, b) => (filter === "checked_out" ? (b.checkOutDate ?? "").localeCompare(a.checkOutDate ?? "") : a.bedId.localeCompare(b.bedId, undefined, { numeric: true })));
-  }, [residents, q, filter, block, overdueIds]);
+  }, [residents, q, filter, block, overdueIds, hasDocs]);
   const pageRows = rows.slice(page * PAGE, page * PAGE + PAGE);
 
   const exportCsv = () =>
     downloadCsv(`residents_${today}.csv`, [
-      ["ID", "Name", "Bed", "Phone", "Institution / company", "Parent", "Parent phone", "Checked in", "KYC", "Police verification"],
-      ...rows.map((r) => [r.id, r.name, r.bedId, r.phone, r.institution, r.parent.name, r.parent.phone, r.checkInDate, r.kyc.status, r.police.status]),
+      ["ID", "Name", "Bed", "Phone", "Institution / company", "Parent", "Parent phone", "Checked in", "ID document"],
+      ...rows.map((r) => [r.id, r.name, r.bedId, r.phone, r.institution, r.parent.name, r.parent.phone, r.checkInDate, hasDocs(r) === null ? "" : hasDocs(r) ? "on file" : "missing"]),
     ]);
 
   return (
@@ -92,6 +95,7 @@ export function ResidentsScreen() {
         description={loading ? " " : t("subtitle", { count: counts.all })}
         actions={
           <>
+            <ResidentsBulk />
             <Button variant="secondary" onClick={exportCsv}><Download /> {t("export")}</Button>
             <Button variant="primary" onClick={() => openCheckIn()}><Plus /> {t("checkIn")}</Button>
           </>
@@ -141,7 +145,7 @@ export function ResidentsScreen() {
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         {inv ? <InvoiceChip inv={inv} today={today} /> : null}
-                        {filter === "police" ? <PoliceChip status={r.police.status} /> : r.kyc.status !== "verified" ? <KycChip status={r.kyc.status} /> : null}
+                        {hasDocs(r) === false ? <DocsChip has={false} /> : null}
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-fg-3" aria-hidden />
                     </button>
@@ -158,7 +162,7 @@ export function ResidentsScreen() {
                     <th scope="col" className="px-3 font-medium">{t("col.phone")}</th>
                     <th scope="col" className="px-3 font-medium">{filter === "checked_out" ? t("col.checkedOut") : t("col.checkIn")}</th>
                     <th scope="col" className="px-3 font-medium">{t("col.rent")}</th>
-                    <th scope="col" className="py-2.5 pr-5 pl-3 font-medium">{filter === "police" ? t("col.police") : t("col.kyc")}</th>
+                    <th scope="col" className="py-2.5 pr-5 pl-3 font-medium">{t("col.docs")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -180,7 +184,7 @@ export function ResidentsScreen() {
                         <td className="px-3 text-fg-2 tnum">{r.phone}</td>
                         <td className="px-3 text-fg-2 tnum">{f.date(filter === "checked_out" ? r.checkOutDate ?? r.checkInDate : r.checkInDate)}</td>
                         <td className="px-3">{inv ? <InvoiceChip inv={inv} today={today} /> : <span className="text-fg-3">—</span>}</td>
-                        <td className="py-2 pr-5 pl-3">{filter === "police" ? <PoliceChip status={r.police.status} /> : <KycChip status={r.kyc.status} />}</td>
+                        <td className="py-2 pr-5 pl-3"><DocsChip has={hasDocs(r)} /></td>
                       </tr>
                     );
                   })}

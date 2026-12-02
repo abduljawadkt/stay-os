@@ -67,7 +67,7 @@ export interface OrgRow {
 /** Same rule as app.org_active in the database: the demo, a running trial, or a StayOS-approved period. */
 /**
  * A sample hostel (the shared demo, or one started "with sample data") runs on made-up people and a demo clock, so
- * StayOS simulates things there (DigiLocker, police reference numbers, WhatsApp replies). A real hostel never does.
+ * StayOS simulates things there (sample ID documents, WhatsApp replies). A real hostel never does.
  */
 export const isSampleOrg = (o: { is_demo?: boolean; settings?: { clock?: { mode?: string } } } | null | undefined) =>
   !o || !!o.is_demo || o.settings?.clock?.mode === "demo";

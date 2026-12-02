@@ -52,7 +52,7 @@ export interface CheckInInput {
   occupation: "student" | "professional";
   institution: string;
   parent: Resident["parent"];
-  /** what was actually checked: DigiLocker (sample hostels), the original card, or nothing yet */
+  /** no longer used for checks (ID documents replaced KYC, db/migrations/023); a sample hostel's made-up resident is marked verified */
   kyc: Resident["kyc"];
   bedId: string;
   messPlan: boolean;
@@ -72,10 +72,6 @@ interface Actions {
   sendReminders: (invoiceIds: string[]) => number;
   moveResident: (residentId: string, toBedId: string) => void;
   markBedReady: (bedId: string) => void;
-  /** with the reference number the police station gave; sample hostels make one up */
-  submitPolice: (residentId: string, refNo?: string) => void;
-  /** sample hostels: DigiLocker; real hostels: the original Aadhaar card was checked, with its last 4 digits */
-  verifyKyc: (residentId: string, offline?: { aadhaarLast4: string }) => void;
   checkIn: (input: CheckInInput) => string;
   addComplaint: (input: { residentId: string; category: ComplaintCategory; title: string; description: string; channel: Channel; photo?: string; text?: string }) => string;
   setComplaintStatus: (id: string, status: ComplaintStatus) => void;
@@ -300,20 +296,6 @@ export const useDemo = create<DemoState>()(
 
       markBedReady: (bedId) =>
         set((s) => ({ beds: s.beds.map((b) => (b.id === bedId && b.status === "maintenance" ? { ...b, status: "vacant" as const, maintenanceNote: undefined } : b)) })),
-
-      submitPolice: (residentId, refNo) =>
-        set((s) => ({
-          residents: s.residents.map((r) => (r.id === residentId ? { ...r, police: { status: "submitted" as const, refNo: refNo?.trim() || (refNo === undefined ? `KP/KKD/TV/2026/${Math.floor(10000 + Math.random() * 89999)}` : null), submittedOn: todayISO() } } : r)),
-        })),
-      verifyKyc: (residentId, offline) =>
-        set((s) => ({
-          residents: s.residents.map((r) => (r.id === residentId ? {
-            ...r,
-            kyc: offline
-              ? { ...r.kyc, status: "verified" as const, method: "offline" as const, aadhaarLast4: offline.aadhaarLast4, verifiedOn: todayISO() }
-              : { ...r.kyc, status: "verified" as const, method: "digilocker" as const, verifiedOn: todayISO() },
-          } : r)),
-        })),
 
       checkIn: (input) => {
         const s = get();

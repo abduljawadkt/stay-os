@@ -16,14 +16,16 @@
 //
 // The demo hostel is shared. The parts only look around, except the resident part, which skips a meal and changes
 // where lunch is had on screen; it notes how that day was before recording and puts it back afterwards.
-// The owner part's second clip checks in a resident the way a real hostel does (Aadhaar seen in person, police
-// reference number). It films a temporary hostel that it creates in the database for the demo owner and deletes
+// The owner part's second clip checks in a resident the way a real hostel does (a photo of their ID added at
+// check-in). It films a temporary hostel that it creates in the database for the demo owner and deletes
 // afterwards, so it needs DATABASE_URL in .env.local. Other people trying the demo still land in the sample hostel.
 import { webkit, devices } from "playwright";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import FFMPEG from "ffmpeg-static";
 
@@ -171,9 +173,26 @@ async function openDemoDay(p) {
   await sleep(600);
 }
 
-// The owner part's second clip films a real (not sample) hostel: check-in asks for the original Aadhaar card and the
-// police form takes the station's reference number. This makes one for the demo owner, set up like a new sign-up
+// The owner part's second clip films a real (not sample) hostel: check-in asks for a photo or PDF of the resident's ID.
+// This makes one for the demo owner, set up like a new sign-up
 // with an empty layout (Block A for men, Block B for women), and deletes it afterwards.
+/** A plain two-colour PNG to stand in for an ID photo in the check-in clip, written to the temp folder. */
+function sampleIdImage() {
+  const w = 480, h = 300;
+  const rows = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = y * (w * 3 + 1) + 1 + x * 3, dark = y < 70 || (x > 30 && x < 150 && y > 100 && y < 260);
+    rows[o] = dark ? 15 : 246; rows[o + 1] = dark ? 110 : 244; rows[o + 2] = dark ? 100 : 238;
+  }
+  const crc = (b) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+  const file = path.join(os.tmpdir(), "stayos-masked-aadhaar.png");
+  fs.writeFileSync(file, png);
+  return file;
+}
+
 const REAL_ORG = "00000000-0000-0000-0000-0000007e0201";
 async function realHostel(action) {
   const { default: pg } = await import("pg");
@@ -295,13 +314,12 @@ const VIDEOS = {
           await sleep(900);
           await tap(p, p.locator('[data-tour="checkin-next0"]'));
         } },
-      { cap: "ആധാർ: ഒറിജിനൽ കാർഡ് നോക്കി, അവസാന 4 അക്കങ്ങൾ",
-        say: "അടുത്തത് ആധാർ പരിശോധന. താമസക്കാരിയുടെ ഒറിജിനൽ ആധാർ കാർഡ് നോക്കി, പേരും ഫോട്ടോയും ഒത്തുനോക്കുക. കാർഡിന്റെ അവസാന നാല് അക്കങ്ങൾ മാത്രം നൽകിയാൽ മതി. കാർഡ് കണ്ടു എന്ന് ടിക്ക് ചെയ്ത് തുടരുക.",
+      { cap: "ഐഡി രേഖ: ആധാറിന്റെ ഫോട്ടോയോ PDF-ഓ",
+        say: "അടുത്തത് ഐഡി രേഖ. താമസക്കാരിയുടെ ആധാറിന്റെയോ മറ്റൊരു ഐഡിയുടെയോ ഫോട്ടോ ചേർക്കുക. അവസാന നാല് അക്കം മാത്രം കാണുന്ന മാസ്ക്ഡ് ആധാർ ആണ് നല്ലത്. പിന്നീട് ചേർക്കാനും കഴിയും.",
         act: async (p) => {
           await sleep(3800);
-          const last4 = p.locator("#ci-last4");
-          await last4.click(); await last4.pressSequentially("4321", { delay: 160 });
-          await sleep(1200); await tap(p, p.locator("#ci-seen")); await sleep(1500);
+          await p.locator('[data-tour="docs-step"] input[type=file]').setInputFiles(sampleIdImage());
+          await sleep(2200);
           await tap(p, p.locator('[data-tour="checkin-next"]'));
         } },
       { cap: "കിടക്ക: ഒഴിവുള്ളവ, അനുയോജ്യമായത് ആദ്യം",
@@ -310,20 +328,12 @@ const VIDEOS = {
       { cap: "ആദ്യ ബില്ല് → ‘ചെക്ക്-ഇൻ പൂർത്തിയാക്കുക’",
         say: "ആദ്യ മാസത്തെ വാടകയും, മെസ്സ് ഫീസും, ഡെപ്പോസിറ്റും ഇവിടെ കാണാം. ചെക്ക്-ഇൻ പൂർത്തിയാക്കുക ടാപ്പ് ചെയ്താൽ, ആദ്യ ബില്ല് തയ്യാറാകും.",
         act: async (p) => { await sleep(4800); await tap(p, p.locator('[data-tour="checkin-complete"]')); await sleep(1200); } },
-      { cap: "പോലീസ് വെരിഫിക്കേഷൻ: പ്രിന്റ് ചെയ്ത് സ്റ്റേഷനിൽ നൽകുക",
-        say: "പോലീസ് വെരിഫിക്കേഷൻ ഫോം, ചെക്ക്-ഇൻ വിവരങ്ങളിൽ നിന്ന് തനിയെ പൂരിപ്പിക്കും. പ്രിന്റ് ചെയ്ത് ഒപ്പിട്ട്, നിങ്ങളുടെ പോലീസ് സ്റ്റേഷനിൽ നൽകുക.",
+      { cap: "രേഖകൾ: താമസക്കാരുടെ പേജിൽ",
+        say: "ചെക്ക്-ഇന്നിന് ശേഷം, ഐഡി രേഖ താമസക്കാരിയുടെ പേജിലെ രേഖകൾ എന്ന ടാബിൽ കാണാം. ഉടമയ്ക്കും വാർഡന്മാർക്കും അവൾക്കും മാത്രമേ ഇത് തുറക്കാനാകൂ. ഐഡി ഇല്ലാത്തവരെ താമസക്കാരുടെ ലിസ്റ്റിൽ വേഗം കണ്ടെത്താം.",
         act: async (p) => {
           await sleep(2200);
-          await tap(p, p.getByRole("button", { name: "പോലീസ് വെരിഫിക്കേഷൻ ഫോം" }));
-          await p.waitForURL(/tab=police/, { timeout: 30000 }); await sleep(1500);
-        } },
-      { cap: "സ്റ്റേഷനിൽ നിന്നുള്ള റഫറൻസ് നമ്പർ രേഖപ്പെടുത്തുക",
-        say: "ഫോം നൽകിയ ശേഷം, സ്റ്റേഷനിൽ നിന്ന് ലഭിക്കുന്ന റഫറൻസ് നമ്പർ ഇവിടെ നൽകി, സമർപ്പിച്ചു എന്ന് രേഖപ്പെടുത്തുക. ഫോം ബാക്കിയുള്ളവരെ താമസക്കാരുടെ ലിസ്റ്റിൽ വേഗം കണ്ടെത്താം.",
-        act: async (p) => {
-          const ref = p.getByPlaceholder("റഫറൻസ് നമ്പർ (ഐച്ഛികം)");
-          await ref.scrollIntoViewIfNeeded(); await sleep(1200);
-          await ref.click(); await ref.pressSequentially("KZD-2611-0457", { delay: 90 });
-          await sleep(900); await tap(p, p.getByRole("button", { name: "സമർപ്പിച്ചു എന്ന് രേഖപ്പെടുത്തുക" })); await sleep(1800);
+          await tap(p, p.getByRole("button", { name: "ഐഡി രേഖകൾ" }));
+          await p.waitForURL(/tab=documents/, { timeout: 30000 }); await sleep(3500);
         } },
       END("ഈ ഭാഗം ഇവിടെ തീരുന്നു. അടുത്ത ഭാഗത്തിൽ, താമസക്കാർ ഫോണിൽ ആപ്പ് എങ്ങനെ ഉപയോഗിക്കുന്നു എന്ന് നോക്കാം."),
     ],

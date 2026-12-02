@@ -40,11 +40,11 @@
       },
       "ops": {
         "title": "Every bed, on one screen",
-        "body": "See who sleeps where across blocks and floors, move a resident with a drag, and check in a new one with DigiLocker KYC and a police verification form ready to file.",
+        "body": "See who sleeps where across blocks and floors, move a resident with a drag, and check in a new one with their ID documents in a minute.",
         "points": [
           "Floor plans with live status",
-          "DigiLocker KYC",
-          "Police verification PDF"
+          "ID documents on file",
+          "Bulk updates from a spreadsheet"
         ]
       },
       "family": {
@@ -150,7 +150,7 @@
         "rent": "Rent, invoices and UPI links",
         "whatsapp": "WhatsApp reminders and receipts",
         "rooms": "Rooms, beds and floor plans",
-        "residents": "Residents, DigiLocker KYC, police forms",
+        "residents": "Residents, ID documents, bulk updates",
         "residentApp": "Resident app (iOS, Android, web)",
         "mess": "Mess menu, skips and rebates",
         "gate": "Gate pass, visitors, late entry",

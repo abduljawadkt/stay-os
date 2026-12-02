@@ -5,6 +5,7 @@ import { neon, errorText } from "./neon";
 import { reloadOrg } from "./session";
 import type { Gender, Meal, Rates } from "@/data";
 import type { RoomLine } from "./rooms-csv";
+import type { ResidentLine } from "./residents-csv";
 
 /** A room has 1 to 20 beds (db/migrations/019). */
 export const MAX_BEDS = 20;
@@ -54,6 +55,24 @@ export async function checkRoomsFile(orgId: string, lines: RoomLine[], remove: b
 /** Makes every change in a rooms file at once, or none if anything is wrong. */
 export const applyRoomsFile = (orgId: string, lines: RoomLine[], remove: boolean) =>
   call<RoomsFilePlan>("import_rooms", { p_org: orgId, p_rows: lines, p_remove: remove, p_apply: true });
+
+/** What a residents file would change (db/migrations/022). */
+export interface ResidentsFilePlan {
+  add: { row: number; name: string; bed: string; phone: string }[];
+  change: { row: number; id: string; name: string; changes: Record<string, [unknown, unknown]> }[];
+  unchanged: number;
+  problems: { row: number | null; code: string; detail?: string }[];
+  added?: number; changed?: number;
+}
+/** Checks a residents file against the hostel; changes nothing. */
+export async function checkResidentsFile(orgId: string, lines: ResidentLine[]) {
+  const { data, error } = await neon().rpc("import_residents", { p_org: orgId, p_rows: lines, p_apply: false });
+  if (error) throw new Error(errorText(error));
+  return data as ResidentsFilePlan;
+}
+/** Adds and updates everyone in a residents file at once, or nobody if anything is wrong. */
+export const applyResidentsFile = (orgId: string, lines: ResidentLine[]) =>
+  call<ResidentsFilePlan>("import_residents", { p_org: orgId, p_rows: lines, p_apply: true });
 
 /** The next free block letter, or null when A to Z are all used. */
 export function nextBlockId(ids: string[]) {

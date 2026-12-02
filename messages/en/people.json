@@ -42,44 +42,37 @@
     "inThisRoom": "In this room · {count} of {capacity}", "emptyRoom": "Nobody in this room yet.", "markReady": "Mark ready for check-in", "checkInName": "Check in {name}", "checkInHere": "Check in a resident here"
   },
   "checkin": {
-    "title": "Check in a new resident", "subtitle": "Details, Aadhaar KYC through DigiLocker, a bed and the first invoice, in about a minute.", "subtitleReal": "Details, an Aadhaar check, a bed and the first invoice.", "progress": "Check-in steps",
-    "steps": { "details": "Details", "kyc": "KYC", "bed": "Bed", "confirm": "Confirm" },
+    "title": "Check in a new resident",
+    "subtitle": "Details, ID documents, a bed and the first invoice, in about a minute.",
+    "subtitleReal": "Details, ID documents, a bed and the first invoice.",
+    "progress": "Check-in steps",
+    "steps": {"details": "Details", "docs": "ID", "bed": "Bed", "confirm": "Confirm"},
     "prefilled": "Prefilled for the demo. Edit anything.",
-    "fields": { "name": "Full name (as on Aadhaar)", "phone": "Mobile number", "occupation": "Occupation", "student": "Student", "professional": "Working professional", "college": "College and course", "company": "Job and company", "parentName": "Parent or guardian", "parentPhone": "Parent's mobile", "gender": "Gender", "male": "Male", "female": "Female", "dob": "Date of birth", "blood": "Blood group", "hometown": "Home town", "hometownHint": "Town, district", "relation": "Relation", "rel": { "Father": "Father", "Mother": "Mother", "Guardian": "Guardian" } },
-    "errors": { "name": "Enter the full name as on Aadhaar.", "phone": "Enter a 10-digit Indian mobile number, like +91 98470 12345.", "required": "This is required.", "dob": "Check the date of birth." },
-    "kyc": {
-      "title": "Aadhaar KYC through DigiLocker", "body": "The resident approves on {phone}. No photocopies, no manual typing.", "start": "Verify with DigiLocker",
-      "connect": "Connected to DigiLocker", "otp": "OTP sent to the Aadhaar-linked mobile", "consent": "Resident approved sharing", "fetch": "Fetched Aadhaar XXXX XXXX {last4}",
-      "verified": "Verified", "name": "Name", "dob": "Date of birth", "aadhaar": "Aadhaar", "address": "Address", "note": "Only the last four digits of the Aadhaar number are stored.", "later": "Verify later"
-    },
-    "kycReal": { "title": "Check the original Aadhaar card", "body": "Look at the resident's own Aadhaar card and make sure the name and photo match. StayOS keeps only the last 4 digits.", "last4": "Last 4 digits of Aadhaar", "last4Error": "Enter exactly 4 digits.", "seen": "I have seen {name}'s original Aadhaar card and it matches.", "note": "Not with you now? Choose Verify later. The resident shows as KYC pending until someone checks the card." },
-    "bed": { "legend": "Vacant beds in Block {block}, best match first", "best": "Best match", "mates": "{count, plural, =0 {empty room} one {# roommate} other {# roommates}}" },
-    "confirm": {
-      "from": "from {date}", "rent": "Rent · {days} of {dim} days", "mess": "Mess · {days} of {dim} days", "deposit": "Security deposit (refundable)", "total": "First invoice",
-      "monthly": "Monthly from next month", "messPlan": "Mess plan", "messHint": "{fee} a month. Meals can be skipped in the app.",
-      "welcome": "Send welcome message on WhatsApp", "welcomeHint": "With the first invoice and the UPI payment link",
-      "police": "The police verification form is filled in from these details and ready to print."
-    },
+    "fields": {"name": "Full name (as on their ID)", "phone": "Mobile number", "occupation": "Occupation", "student": "Student", "professional": "Working professional", "college": "College and course", "company": "Job and company", "parentName": "Parent or guardian", "parentPhone": "Parent's mobile", "gender": "Gender", "male": "Male", "female": "Female", "dob": "Date of birth", "blood": "Blood group", "hometown": "Home town", "hometownHint": "Town, district", "relation": "Relation", "rel": {"Father": "Father", "Mother": "Mother", "Guardian": "Guardian"}},
+    "errors": {"name": "Enter the full name as on their ID.", "phone": "Enter a 10-digit Indian mobile number, like +91 98470 12345.", "required": "This is required.", "dob": "Check the date of birth."},
+    "docs": {"body": "Add a photo or PDF of {name}'s ID: Aadhaar, passport, driving licence or a college or company ID. You can also add it later on their page.", "later": "Add later"},
+    "bed": {"legend": "Vacant beds in Block {block}, best match first", "best": "Best match", "mates": "{count, plural, =0 {empty room} one {# roommate} other {# roommates}}"},
+    "confirm": {"from": "from {date}", "rent": "Rent · {days} of {dim} days", "mess": "Mess · {days} of {dim} days", "deposit": "Security deposit (refundable)", "total": "First invoice", "monthly": "Monthly from next month", "messPlan": "Mess plan", "messHint": "{fee} a month. Meals can be skipped in the app.", "welcome": "Send welcome message on WhatsApp", "welcomeHint": "With the first invoice and the UPI payment link", "docs": "{n, plural, one {# ID document is saved with the check-in.} other {# ID documents are saved with the check-in.}}", "noDocs": "No ID document yet. You can add one on their page after check-in."},
     "complete": "Complete check-in",
-    "done": {
-      "title": "{name} is checked in to {bed}", "body": "The first invoice is raised and the police verification form is ready.",
-      "bodyWa": "The first invoice is raised, the welcome message is on WhatsApp, and the police verification form is ready.", "police": "Police verification form", "floor": "View on floor plan"
-    },
-    "cancel": "Cancel", "back": "Back", "next": "Continue"
+    "done": {"title": "{name} is checked in to {bed}", "body": "The first invoice is raised.", "bodyWa": "The first invoice is raised and the welcome message is on WhatsApp.", "floor": "View on floor plan", "docs": "ID documents"},
+    "cancel": "Cancel",
+    "back": "Back",
+    "next": "Continue"
   },
   "residents": {
+    "bulk": {"button": "Bulk update", "title": "Update many residents at once", "body": "Download everyone living here as a spreadsheet, change it in Excel or Google Sheets, and upload it. You see every change before anything is saved.", "step1": "Download the residents.", "step2": "Change details on their lines. To add someone new, add a line and leave its ID empty.", "step3": "Upload the file.", "download": "Download residents (CSV)", "upload": "Upload a CSV file", "columns": "Columns: ID, Name, Gender (M or F), Phone, Bed (like A-101-1), Check-in date, Date of birth, Blood group, Hometown, Occupation (student or working), Institution or company, Parent or guardian, Relation (Father, Mother or Guardian), Parent phone, Mess (yes or no) and Deposit. Dates like 28-11-2026.", "newNote": "New people are checked in to the bed on their line. No check-in or deposit bill is made: their rent starts with the next monthly bill. Add their ID documents on their page.", "keepNote": "People who aren't in the file stay as they are. Check-out isn't done from a file.", "demoNote": "This is the live demo that everyone shares, so its residents can't be changed from a file. Your own hostel's can.", "bad": {"excel": "That's an Excel file. In Excel choose File → Save a copy → CSV, then upload that file.", "big": "That file is too big. A residents file is a CSV of up to 1 MB.", "empty": "There's nobody in the file. Keep the first line with the column names and put one person on each line below it.", "columns": "The file needs these columns: {cols}. Download the residents to see how it is laid out.", "many": "The file has {n} lines. Up to {max} can be uploaded at once."}, "reviewTitle": "Check the changes", "reviewBody": "From {file}. Nothing is saved until you apply.", "summary": "What the file changes", "sum": {"add": "{n, plural, one {# new resident to check in} other {# new residents to check in}}", "change": "{n, plural, one {# resident to update} other {# residents to update}}", "same": "{n, plural, one {# resident stays as they are} other {# residents stay as they are}}"}, "nothing": "The file matches what StayOS has. There's nothing to change.", "problemsTitle": "Fix {n, plural, one {this line} other {these # lines}} in the file and upload it again", "line": "Line {n}", "problem": {"line": "This line can't be read.", "unknown_id": "There's no resident with the ID {detail}. Leave the ID empty to add someone new.", "checked_out": "{detail} has checked out, so they can't be changed from a file.", "name": "The name is missing or too long.", "gender": "Gender should be M or F, not “{detail}”.", "phone": "“{detail}” isn't a 10-digit mobile number.", "phone_exists": "This phone number belongs to {detail}, who already lives here. Use their ID to change their details.", "phone_twice": "Two new people have the phone number {detail}.", "bed": "There's no bed “{detail}”. Beds are written like A-101-1.", "bed_maintenance": "Bed {detail} is under maintenance.", "bed_reserved": "Bed {detail} is reserved for someone arriving.", "bed_taken": "That bed is taken by {detail}.", "bed_twice": "Bed {detail} is on an earlier line too.", "gender_block": "Bed {detail} is in a block for the other gender.", "check_in": "“{detail}” isn't a date. Write it like 28-11-2026.", "future": "The check-in date {detail} hasn't come yet.", "dob": "“{detail}” isn't a sensible date of birth.", "blood": "Blood group should be like A+, O- or AB+, not “{detail}”.", "occupation": "Occupation should be student or working, not “{detail}”.", "relation": "Relation should be Father, Mother or Guardian, not “{detail}”.", "parent_phone": "The parent's phone “{detail}” isn't a 10-digit mobile number.", "mess": "Mess should be yes or no, not “{detail}”.", "deposit": "The deposit should be whole rupees, not “{detail}”.", "twice": "{detail} is on an earlier line too.", "other": "Something is wrong here ({detail})."}, "details": "See each person", "more": "and {n} more", "listAdd": "New", "listChange": "Changed", "field": {"name": "name", "gender": "gender", "phone": "phone", "bed": "bed", "check_in": "check-in", "dob": "birth date", "blood": "blood group", "hometown": "hometown", "occupation": "occupation", "institution": "institution", "parent": "parent", "mess": "mess", "deposit": "deposit"}, "value": {"yes": "yes", "no": "no", "empty": "none", "student": "student", "professional": "working"}, "apply": "Apply {n, plural, one {# change} other {# changes}}", "cancel": "Cancel", "applied": "Residents updated: {added} checked in, {changed} changed"},
     "title": "Residents", "subtitle": "{count} living here now", "export": "Export CSV", "checkIn": "Check in resident", "what": "residents", "search": "Search residents",
     "searchPlaceholder": "Name, room, phone or college", "filters": "Filters",
-    "filter": { "all": "Living here", "overdue": "Overdue", "kyc": "KYC pending", "police": "Police not filed", "notice": "Leaving", "checked_out": "Checked out" },
+    "filter": { "all": "Living here", "overdue": "Overdue", "docs": "ID missing", "notice": "Leaving", "checked_out": "Checked out" },
     "block": "Block", "allBlocks": "All blocks", "blockN": "Block {block}", "emptyTitle": "No residents match “{q}”", "emptyFilter": "Nobody in this list",
     "emptyBody": "Try a name, a room like B-204, or a phone number.", "clear": "Clear filters",
-    "col": { "name": "Resident", "bed": "Bed", "phone": "Phone", "checkIn": "Checked in", "checkedOut": "Checked out", "rent": "Rent", "kyc": "KYC", "police": "Police verification" },
+    "col": { "name": "Resident", "bed": "Bed", "phone": "Phone", "checkIn": "Checked in", "checkedOut": "Checked out", "rent": "Rent", "docs": "ID document" },
     "range": "{from}–{to} of {total}", "prev": "Previous page", "next": "Next page"
   },
   "profile": {
     "back": "Residents", "what": "this resident", "notFound": "Resident not found", "notFoundBody": "They may have been removed when the demo was reset.",
     "leavingOn": "Leaving {date}", "checkedOut": "Checked out {date}", "call": "Call", "whatsapp": "WhatsApp", "moveBed": "Move bed",
-    "tabs": { "overview": "Overview", "kyc": "KYC & documents", "payments": "Payments", "inout": "In/out log", "police": "Police verification" },
+    "tabs": { "overview": "Overview", "documents": "Documents", "payments": "Payments", "inout": "In/out log" },
     "details": "Details", "phone": "Phone", "dob": "Date of birth", "blood": "Blood group", "hometown": "Home town", "occupation": "College or work", "checkIn": "Checked in",
     "deposit": "Deposit held", "mess": "Mess", "messOn": "On the plan · {fee} a month", "messOff": "Not on the plan", "parent": "Parent or guardian", "callParent": "Call parent",
     "room": "Room {room}", "noRoommates": "No roommates right now.", "complaints": "Complaints", "complaintsMeta": "{count} this year", "noComplaints": "No complaints raised",
@@ -89,7 +82,7 @@
       "matched": "Name, date of birth and address matched the Aadhaar record. Only the last four digits are stored.", "verifyNow": "Verify with DigiLocker", "offline": "Original Aadhaar card checked by the hostel", "notChecked": "Not checked yet", "matchedOffline": "The hostel checked the original Aadhaar card. Only the last four digits are stored.", "last4": "Last 4 digits of Aadhaar", "seen": "I have seen the original Aadhaar card and it matches.", "markChecked": "Mark as checked"
     },
     "docs": {
-      "title": "Documents", "meta": "Stored securely, shared only with the resident", "view": "View", "missing": "Missing",
+      "title": "Letters", "meta": "From the hostel, ready to print", "view": "View", "missing": "Missing",
       "aadhaar": "Aadhaar (DigiLocker)", "aadhaarMeta": "Fetched {date} · PDF", "id": "College or company ID", "idMeta": "Photo uploaded {date}",
       "agreement": "Residence agreement", "agreementMeta": "E-signed {date} · PDF", "police": "Police verification form", "policeMeta": "Generated by {brand} · PDF", "agreementPrint": "Print for both to sign · PDF"
     },
@@ -104,6 +97,6 @@
   },
   "docs": {
     "meta": "1 page · A4 · generated just now", "zoomIn": "Zoom in", "zoomOut": "Zoom out", "print": "Print", "download": "Download PDF",
-    "file": { "police": "Police_verification", "aadhaar": "Aadhaar_DigiLocker", "agreement": "Residence_agreement", "id": "ID_card" }
+    "file": { "police": "Police_verification", "aadhaar": "Aadhaar_masked_sample", "agreement": "Residence_agreement", "id": "ID_card" }
   }
 }

@@ -21,7 +21,7 @@
    "complaints": "the complaints board",
    "electricity": "KSEB bills",
    "headcount": "mess opt-outs and leave",
-   "police": "resident KYC records",
+   "docs": "residents' ID documents",
    "occupancy": "beds, notices and reservations",
    "leave": "approved gate passes"
   },
@@ -44,7 +44,7 @@
    "complaints": "Checking open complaints…",
    "electricity": "Comparing KSEB bills…",
    "headcount": "Counting today's mess headcount…",
-   "police": "Checking police verification…",
+   "docs": "Checking ID documents…",
    "occupancy": "Projecting occupancy…",
    "leave": "Checking approved leave…",
    "none": "Thinking…"
@@ -101,11 +101,11 @@
    "sent": "Headcount sent to the head cook on WhatsApp",
    "sentShort": "Sent to kitchen"
   },
-  "police": {
-   "head": "{count, plural, one {# resident's police verification isn't} other {# residents' police verification isn't}} filed yet:",
-   "none": "Every resident's police verification is filed.",
+  "docs": {
+   "head": "{count, plural, one {# resident has} other {# residents have}} no ID document on file yet:",
+   "none": "Every resident has an ID document on file.",
    "since": "in since {date}",
-   "action": "Open their forms"
+   "action": "See who's missing one"
   },
   "occupancy": {
    "head": "Occupancy is {rate} today ({occupied} beds). {leaving} residents leave by the end of December and {arriving} reserved residents arrive, so December should land near {projected}.",

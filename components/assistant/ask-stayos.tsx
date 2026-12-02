@@ -356,12 +356,12 @@ function AnswerBody({ a, lang }: { a: Answer; lang: "en" | "ml" }) {
           <Actions><Button variant="primary" size="sm" disabled={done} onClick={() => { setDone(true); toast(tl("headcount.sent")); }}>{done ? tl("headcount.sentShort") : tl("headcount.action")}</Button></Actions>
         </>
       );
-    case "police":
+    case "docs":
       return (
         <>
-          <Line>{a.rows.length ? tl("police.head", { count: a.rows.length }) : tl("police.none")}</Line>
-          {a.rows.length > 0 && <Block><Rows rows={a.rows.map((r) => ({ left: r.name, mid: r.bed, right: <span className="text-xs text-fg-3">{tl("police.since", { date: fmtDay(r.since, lang) })}</span> }))} /></Block>}
-          <Actions><Button variant="primary" size="sm" onClick={() => actions.go("/dashboard/residents/?filter=police")}>{tl("police.action")}</Button></Actions>
+          <Line>{a.rows.length ? tl("docs.head", { count: a.rows.length }) : tl("docs.none")}</Line>
+          {a.rows.length > 0 && <Block><Rows rows={a.rows.slice(0, 8).map((r) => ({ left: r.name, mid: r.bed, right: <span className="text-xs text-fg-3">{tl("docs.since", { date: fmtDay(r.since, lang) })}</span> }))} /></Block>}
+          <Actions><Button variant="primary" size="sm" onClick={() => actions.go("/dashboard/residents/?filter=docs")}>{tl("docs.action")}</Button></Actions>
         </>
       );
     case "occupancy":

@@ -26,6 +26,7 @@ import { toIST, todayISO } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 import type { Activity } from "@/data";
 import { useOwnerView } from "@/components/common/owner-only";
+import { useHasDocuments } from "@/lib/documents";
 
 export function HomeScreen() {
   const t = useTranslations("home");
@@ -221,6 +222,7 @@ function NeedsAttention({ loading, now }: { loading: boolean; now: number }) {
   const beds = useDemo((s) => s.beds);
   const residents = useDemo((s) => s.residents);
   const gate = useDemo((s) => s.gate);
+  const hasDocs = useHasDocuments();
   const today = todayISO();
   const items = useMemo(() => {
     const ag = aging(invoices, today);
@@ -230,8 +232,7 @@ function NeedsAttention({ loading, now }: { loading: boolean; now: number }) {
     const awaiting = leaves.filter((l) => l.status === "awaiting_parent").length;
     const arrivals = beds.filter((b) => b.status === "reserved" && b.reservation && b.reservation.from <= addDaysLocal(today, 7)).length;
     const cur = residents.filter((r) => r.status !== "checked_out");
-    const kyc = cur.filter((r) => r.kyc.status === "pending").length;
-    const police = cur.filter((r) => r.police.status === "pending").length;
+    const docs = cur.filter((r) => hasDocs(r) === false).length;
     const yday = addDaysLocal(today, -1);
     const late = gate.filter((g) => g.late && (g.at.startsWith(yday) || g.at.startsWith(today))).length;
     const leaving = cur.filter((r) => r.status === "notice" && r.checkOutDate && r.checkOutDate <= `${today.slice(0, 7)}-31`).length;
@@ -242,12 +243,11 @@ function NeedsAttention({ loading, now }: { loading: boolean; now: number }) {
       { key: "overdue", count: overdueAll, tone: "warning", icon: BellRing, href: "/dashboard/rent/?filter=overdue" },
       { key: "leaves", count: awaiting, tone: "warning", icon: ClipboardCheck, href: "/dashboard/gate/?tab=leaves" },
       { key: "late", count: late, tone: "warning", icon: DoorOpen, href: "/dashboard/gate/?tab=late" },
-      { key: "kyc", count: kyc, tone: "warning", icon: ShieldAlert, href: "/dashboard/residents/?filter=kyc" },
-      { key: "police", count: police, tone: "neutral", icon: FileWarning, href: "/dashboard/residents/?filter=police" },
+      { key: "docs", count: docs, tone: "warning", icon: ShieldAlert, href: "/dashboard/residents/?filter=docs" },
       { key: "arrivals", count: arrivals, tone: "brand", icon: UserPlus, href: "/dashboard/rooms/" },
       { key: "leaving", count: leaving, tone: "neutral", icon: LogOut, href: "/dashboard/residents/?filter=notice" },
     ].filter((i) => i.count > 0);
-  }, [invoices, complaints, leaves, beds, residents, gate, today, now]);
+  }, [invoices, complaints, leaves, beds, residents, gate, today, now, hasDocs]);
   const f = useFormat();
   const tone: Record<string, string> = { danger: "bg-danger-tint text-danger-fg", warning: "bg-warning-tint text-warning-fg", brand: "bg-brand-tint text-brand-tint-fg", neutral: "bg-surface-2 text-fg-2" };
   return (
