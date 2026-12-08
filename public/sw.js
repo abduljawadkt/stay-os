@@ -2,7 +2,7 @@
 // - App pages: network first, the last copy when offline (so the installed app always opens).
 // - Built files under /_next/static: cached forever (their names change on every deploy).
 // - Database and sign-in requests (other origins) are never cached.
-const VERSION = "stayos-v1";
+const VERSION = "stayos-v2"; // v2: the Doorway logo (new icon files under the same names)
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
 const SHELL = ["/start/", "/login/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon.svg"];

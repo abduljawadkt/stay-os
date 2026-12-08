@@ -275,7 +275,7 @@ Expense categories (light / dark). Ordered so neighbors stay distinct, and check
 
 - **Icons:** lucide-react only, with a 1.75 stroke: 16px in dense UI, 20px in nav and mobile, 24px in empty states. An icon is never alone without a visible label or a tooltip. No emoji in the UI chrome.
 - **No stock photos and no illustrations.** People are shown as initials avatars. Documents (Aadhaar summary, the police verification form, invoices, receipts) are rendered as real document previews in HTML/CSS. Complaint "photos" are drawn as simple SVG scenes, not placeholder images.
-- **Mark:** a 24px rounded square (radius 6) in `--brand` holding a white door-and-keyhole glyph. The wordmark is Geist 600 at −0.02em. Both read from `config/brand.ts`.
+- **Mark:** the Doorway: a rounded square (radius 15 of 64) in `--brand` holding a white arched door that stands on a threshold, with a keyhole. The wordmark is Geist 600 at −0.02em. The full set (horizontal, stacked, app icon, icon alone; colour, reversed and one-colour versions) and its usage rules are in `brand/logo/`. The name reads from `config/brand.ts`.
 
 ---
 
