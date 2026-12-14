@@ -92,7 +92,11 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
     const pay = await api(jwt, `staff_pay?select=salary&org_id=eq.${DEMO}`);
     const staffRows = await api(jwt, `staff?select=id,salary,advance,attendance&org_id=eq.${DEMO}`);
     const snap = await api(jwt, "rpc/org_snapshot", { method: "POST", body: JSON.stringify({ p_org: DEMO }) });
-    const snapPaid = (snap.data?.staff ?? []).filter((x) => x.salary > 0).length;
+    const snapPaid = (snap.data?.staff ?? []).filter((x) => x.salary > 0 || x.advance > 0).length;
+    // live updates (public.changes_since) since this moment: the staff row saved below comes back through them
+    const changes = { method: "POST", body: JSON.stringify({ p_org: DEMO, p_since: new Date().toISOString() }) };
+    const since = (await api(jwt, "rpc/changes_since", changes)).data?.now;
+    const liveStaff = async () => (await api(jwt, "rpc/changes_since", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_since: since }) })).data?.staff ?? [];
     expect(`${role}: the staff table itself holds no pay`, staffRows.data?.length > 0 && staffRows.data.every((x) => x.salary === 0 && x.advance === 0));
     if (role === "warden") {
       expect("warden can't read staff pay", pay.status === 200 && pay.data.length === 0);
@@ -106,6 +110,8 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
       const kept = up.status < 300 && before && after && after.salary === before.salary && after.advance === before.advance;
       expect("a warden saving a staff row can't change pay", kept);
       if (!kept) console.log("     ", up.status, JSON.stringify(up.data)?.slice(0, 200), JSON.stringify(before), JSON.stringify(after));
+      const live = await liveStaff();
+      expect("warden's live updates carry no salaries", live.some((x) => x.id === s0.id) && live.every((x) => x.salary === 0 && x.advance === 0));
     } else {
       expect("owner reads staff pay", pay.status === 200 && pay.data.length > 0 && pay.data.every((x) => x.salary > 0));
       expect("owner's hostel data has the salaries", snapPaid === snap.data?.staff?.length && snapPaid > 0);
@@ -118,6 +124,8 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
       await save({ ...full, salary: was.salary, advance: was.advance });
       const back = (await api(jwt, `staff_pay?select=salary&org_id=eq.${DEMO}&staff_id=eq.${s0.id}`)).data[0];
       expect("owner changes a salary the way the app saves", changed?.salary === was.salary + 500 && back?.salary === was.salary);
+      const live = (await liveStaff()).find((x) => x.id === s0.id);
+      expect("owner's live updates carry the salary", live?.salary === was.salary && live?.advance === was.advance);
       expect("nobody can write staff pay directly", (await api(jwt, "staff_pay", { method: "POST", body: JSON.stringify({ org_id: DEMO, staff_id: s0.id, salary: 1 }) })).status >= 400);
     }
     const direct = await api(jwt, `orgs?id=eq.${DEMO}`, { method: "PATCH", body: JSON.stringify({ plan: "scale" }) });
