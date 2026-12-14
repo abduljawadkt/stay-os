@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { boot, checkPlatformAdmin, signOut, useSession } from "@/lib/session";
+import { ActionHistory, HostelToolbar, HostelUsage, PaymentFields, matchesQuery } from "@/components/admin/admin-tools";
+import { AdminsSection } from "@/components/admin/admins-section";
 import { neon, errorText } from "@/lib/neon";
 import { whatsappSetup, type WhatsAppSetup } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
@@ -38,6 +40,7 @@ export default function AdminPage() {
   const [hostels, setHostels] = useState<Hostel[] | null>(null);
   const [filter, setFilter] = useState<Filter>("requests");
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     boot();
@@ -58,7 +61,7 @@ export default function AdminPage() {
   }, [isAdmin, load]);
 
   const groups = useMemo(() => {
-    const list = hostels ?? [];
+    const list = (hostels ?? []).filter((h) => matchesQuery(h, query));
     return {
       requests: list.filter((h) => h.approval_requested_at),
       trial: list.filter((h) => h.active && h.subscription_status === "trialing"),
@@ -66,7 +69,7 @@ export default function AdminPage() {
       locked: list.filter((h) => !h.active),
       all: list,
     } satisfies Record<Filter, Hostel[]>;
-  }, [hostels]);
+  }, [hostels, query]);
 
   if (auth !== "signed_in" || !checked) {
     return <div className="grid min-h-dvh place-items-center bg-canvas"><LogoMark size={36} className="animate-pulse" /></div>;
@@ -99,6 +102,7 @@ export default function AdminPage() {
       <main className="mx-auto max-w-5xl px-4 pt-6">
         <h1 className="text-[28px] leading-9 font-bold tracking-[-0.02em] text-fg">Hostels</h1>
         <p className="mt-1 text-sm text-fg-2">Every hostel gets a 14-day free trial. After that it stays locked until you approve it for a period.</p>
+        <HostelToolbar query={query} onQuery={setQuery} hostels={hostels} />
 
         <div role="tablist" aria-label="Show" className="no-scrollbar -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4">
           {([["requests", "Requests"], ["trial", "On trial"], ["active", "Approved"], ["locked", "Locked"], ["all", "All"]] as [Filter, string][]).map(([k, label]) => (
@@ -115,11 +119,12 @@ export default function AdminPage() {
           <p className="mt-8 text-sm text-fg-3">Loading hostels…</p>
         ) : shown.length === 0 ? (
           <p className="mt-8 rounded-xl border border-dashed border-line-input p-6 text-center text-sm text-fg-2">
-            {filter === "requests" ? "No hostel is waiting for approval." : "Nothing here."}
+            {query.trim() ? `No hostel here matches “${query.trim()}”.` : filter === "requests" ? "No hostel is waiting for approval." : "Nothing here."}
           </p>
         ) : (
           <ul className="mt-4 space-y-3">{shown.map((h) => <HostelCard key={h.id} h={h} onChanged={load} />)}</ul>
         )}
+        <AdminsSection />
       </main>
     </div>
   );
@@ -129,13 +134,23 @@ function HostelCard({ h, onChanged }: { h: Hostel; onChanged: () => void }) {
   const [months, setMonths] = useState(1);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmSuspend, setConfirmSuspend] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
 
   const act = async (action: "approve" | "extend_trial" | "suspend") => {
     setBusy(action);
-    const { error } = await neon().rpc("admin_set_access", { p_org: h.id, p_action: action, p_months: months, p_days: 7 });
+    // what was paid is recorded with an approval (payments happen outside the app); the database keeps it in the history
+    const paid = action === "approve" && amount ? Number(amount) : null;
+    const { error } = await neon().rpc("admin_set_access", {
+      p_org: h.id, p_action: action, p_months: months, p_days: 7, p_amount: paid, p_reference: action === "approve" ? reference || null : null,
+    });
     setBusy(null);
     if (error) return toast.error(errorText(error));
-    toast(action === "approve" ? `${h.name} approved for ${months} month${months > 1 ? "s" : ""}` : action === "extend_trial" ? `${h.name}: trial extended by 7 days` : `${h.name} suspended`);
+    toast(action === "approve" ? `${h.name} approved for ${months} month${months > 1 ? "s" : ""}${paid !== null ? `, ₹${paid.toLocaleString("en-IN")} recorded` : ""}` : action === "extend_trial" ? `${h.name}: trial extended by 7 days` : `${h.name} suspended`);
+    if (action === "approve") {
+      setAmount("");
+      setReference("");
+    }
     onChanged();
   };
 
@@ -163,6 +178,7 @@ function HostelCard({ h, onChanged }: { h: Hostel; onChanged: () => void }) {
         {(h.owner_phone || h.phone) && <a className="flex items-center gap-1.5 text-brand-text" href={`tel:${(h.owner_phone || h.phone).replace(/\s/g, "")}`}><Phone className="size-4" aria-hidden />{h.owner_phone || h.phone}</a>}
         {h.approved_at && <p className="text-fg-3">Last approved {date(h.approved_at)}{h.approved_by ? ` by ${h.approved_by}` : ""}</p>}
       </div>
+      <HostelUsage h={h} />
 
       {h.approval_requested_at && (
         <p className="mt-3 rounded-lg bg-warning-tint px-3 py-2 text-sm text-warning-fg">
@@ -176,10 +192,13 @@ function HostelCard({ h, onChanged }: { h: Hostel; onChanged: () => void }) {
           className="h-10 rounded-md border border-input bg-surface px-2.5 text-base md:h-9 md:text-sm">
           {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} month{m > 1 ? "s" : ""}</option>)}
         </select>
+        <PaymentFields id={h.id} amount={amount} onAmount={setAmount} reference={reference} onReference={setReference} />
         <Button variant="primary" loading={busy === "approve"} disabled={!!busy} onClick={() => act("approve")}><CheckCircle2 /> Approve</Button>
         <Button variant="secondary" loading={busy === "extend_trial"} disabled={!!busy} onClick={() => act("extend_trial")}><CalendarPlus /> Trial +7 days</Button>
         {h.active && <Button variant="quiet" className="text-danger-fg" disabled={!!busy} onClick={() => setConfirmSuspend(true)}><XCircle /> Suspend</Button>}
       </div>
+      {/* keyed on the hostel's state, so an open history reloads after an approval, extension or suspension */}
+      <ActionHistory key={[h.subscription_status, h.approved_at, h.trial_ends_at, h.current_period_end].join("|")} orgId={h.id} />
 
       <AlertDialog open={confirmSuspend} onOpenChange={setConfirmSuspend}>
         <AlertDialogContent>
