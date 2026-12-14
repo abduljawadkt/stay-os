@@ -218,6 +218,9 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
     expect("hostel owners can't approve themselves", notAdminSet.status >= 400);
     const amAdmin = await api(owner, "rpc/am_platform_admin", { method: "POST", body: "{}" });
     expect("the demo owner is not a StayOS admin", amAdmin.status === 200 && amAdmin.data === false);
+    // a request the database gets before it knows who is asking must not be told "not an admin" (db/migrations/024)
+    const noIdentity = await db.query("select public.am_platform_admin()").then(() => "answered", (e) => e.message);
+    expect("asking whether someone is an admin without a sign-in is refused, so the app asks again", /auth_not_ready/.test(noIdentity));
 
     // the admin side, with the demo owner made an admin for a moment
     await db.query("insert into public.platform_admins (email) values ('owner@demo.stayos.space') on conflict do nothing");

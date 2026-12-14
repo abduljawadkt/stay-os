@@ -13,6 +13,12 @@ import { CodeStep } from "@/components/auth/code-step";
 import { DemoRoleList } from "@/components/auth/demo-signin";
 import { brand } from "@/config/brand";
 
+/** Where to go once signed in: the page asked for, or the hostel. With no hostel yet, StayOS admins go to the admin page and everyone else sets one up. */
+function destination(next: string | null) {
+  const s = useSession.getState();
+  if (!s.memberships?.length) return s.isPlatformAdmin ? "/admin/" : "/onboarding/";
+  return next && next.startsWith("/") ? next : "/start/";
+}
 
 function LoginForm() {
   const t = useTranslations("account.login");
@@ -32,17 +38,12 @@ function LoginForm() {
     boot();
   }, []);
 
-  const afterSignIn = () => {
-    const list = useSession.getState().memberships ?? [];
-    if (!list.length) router.replace("/onboarding/");
-    else router.replace(next && next.startsWith("/") ? next : "/start/");
-  };
+  const afterSignIn = () => router.replace(destination(next));
 
   // already signed in: go straight to the right place
   useEffect(() => {
     if (auth !== "signed_in" || !memberships || busy) return;
-    if (!memberships.length) router.replace("/onboarding/");
-    else router.replace(next && next.startsWith("/") ? next : "/start/");
+    router.replace(destination(next));
   }, [auth, memberships, busy, next, router]);
 
   async function go(e: string, p: string, key: string) {
