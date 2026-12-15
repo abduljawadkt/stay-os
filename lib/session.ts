@@ -147,6 +147,8 @@ async function fetchMemberships(): Promise<Membership[]> {
 }
 
 let booting: Promise<void> | null = null;
+/** The one admin check for the person signed in now (see checkPlatformAdmin); cleared when who is signed in changes. */
+let adminCheck: Promise<void> | null = null;
 
 /** Find out who is signed in and which hostels they belong to. Safe to call many times. */
 export function boot(): Promise<void> {
@@ -162,9 +164,9 @@ export function boot(): Promise<void> {
         }
         set({ auth: "signed_in", user: { id: u.id, name: u.name ?? "", email: u.email } });
         try {
-          set({ memberships: await fetchMemberships() });
-  void checkPlatformAdmin();
-          void checkPlatformAdmin();
+          // the admin answer comes with the memberships, so pages that route on them know whether this is a StayOS admin
+          const [list] = await Promise.all([fetchMemberships(), checkPlatformAdmin()]);
+          set({ memberships: list });
         } catch (e) {
           set({ orgStatus: "error", orgError: errorText(e) });
         }
@@ -211,8 +213,10 @@ export async function signIn(email: string, password: string) {
   const u = data?.user as { id: string; name?: string; email: string } | undefined;
   if (!u) throw new Error("Could not sign in");
   booting = Promise.resolve();
-  set({ auth: "signed_in", user: { id: u.id, name: u.name ?? "", email: u.email }, memberships: null, orgStatus: "none", orgId: null, org: null });
-  set({ memberships: await fetchMemberships() });
+  adminCheck = null;
+  set({ auth: "signed_in", user: { id: u.id, name: u.name ?? "", email: u.email }, memberships: null, orgStatus: "none", orgId: null, org: null, isPlatformAdmin: false });
+  const [list] = await Promise.all([fetchMemberships(), checkPlatformAdmin()]);
+  set({ memberships: list });
 }
 
 /** Create an account. Returns "verify" when the emailed code must be entered before signing in. */
@@ -224,7 +228,9 @@ export async function signUp(name: string, email: string, password: string): Pro
   const signedIn = !!(data as { token?: string | null })?.token;
   if (!signedIn) return "verify";
   booting = Promise.resolve();
-  set({ auth: "signed_in", user: { id: u.id, name: u.name ?? name, email: u.email }, memberships: [], orgStatus: "none", orgId: null, org: null });
+  adminCheck = null;
+  set({ auth: "signed_in", user: { id: u.id, name: u.name ?? name, email: u.email }, memberships: [], orgStatus: "none", orgId: null, org: null, isPlatformAdmin: false });
+  void checkPlatformAdmin();
   return "signed_in";
 }
 
@@ -272,6 +278,7 @@ export async function signOut() {
     sessionStorage.removeItem("stayos-view");
   } catch {}
   booting = Promise.resolve();
+  adminCheck = null;
   set({ auth: "signed_out", user: null, memberships: null, orgStatus: "none", orgId: null, org: null, membership: null, isPlatformAdmin: false });
 }
 
@@ -357,14 +364,30 @@ export async function requestApproval(plan: Plan, cycle: "monthly" | "yearly") {
   if (get().org) await refreshOrgRow();
 }
 
-/** Whether the signed-in person is a StayOS software admin. */
-export async function checkPlatformAdmin() {
-  try {
-    const { data } = await neon().rpc("am_platform_admin");
-    set({ isPlatformAdmin: data === true });
-  } catch {
-    set({ isPlatformAdmin: false });
-  }
+/**
+ * Whether the signed-in person is a StayOS software admin. Asked once per sign-in, however many places ask. A request
+ * the database gets before it knows who is asking is refused (auth_not_ready, db/migrations/024) and asked again, so
+ * a real admin isn't told "no" by a database that was still waking up. Never throws.
+ */
+export function checkPlatformAdmin(): Promise<void> {
+  if (adminCheck) return adminCheck;
+  // an answer only counts while the same person is signed in (signing out or in clears adminCheck)
+  const check: Promise<void> = withIdentity(async () => {
+    const { data, error } = await neon().rpc("am_platform_admin");
+    if (error) throw error;
+    return data === true;
+  }).then(
+    (yes) => {
+      if (adminCheck === check) set({ isPlatformAdmin: yes });
+    },
+    () => {
+      if (adminCheck !== check) return;
+      adminCheck = null; // no answer: the next page that needs it asks again
+      set({ isPlatformAdmin: false });
+    },
+  );
+  adminCheck = check;
+  return check;
 }
 
 let leavingPage = false;

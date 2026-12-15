@@ -92,7 +92,11 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
     const pay = await api(jwt, `staff_pay?select=salary&org_id=eq.${DEMO}`);
     const staffRows = await api(jwt, `staff?select=id,salary,advance,attendance&org_id=eq.${DEMO}`);
     const snap = await api(jwt, "rpc/org_snapshot", { method: "POST", body: JSON.stringify({ p_org: DEMO }) });
-    const snapPaid = (snap.data?.staff ?? []).filter((x) => x.salary > 0).length;
+    const snapPaid = (snap.data?.staff ?? []).filter((x) => x.salary > 0 || x.advance > 0).length;
+    // live updates (public.changes_since) since this moment: the staff row saved below comes back through them
+    const changes = { method: "POST", body: JSON.stringify({ p_org: DEMO, p_since: new Date().toISOString() }) };
+    const since = (await api(jwt, "rpc/changes_since", changes)).data?.now;
+    const liveStaff = async () => (await api(jwt, "rpc/changes_since", { method: "POST", body: JSON.stringify({ p_org: DEMO, p_since: since }) })).data?.staff ?? [];
     expect(`${role}: the staff table itself holds no pay`, staffRows.data?.length > 0 && staffRows.data.every((x) => x.salary === 0 && x.advance === 0));
     if (role === "warden") {
       expect("warden can't read staff pay", pay.status === 200 && pay.data.length === 0);
@@ -106,6 +110,8 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
       const kept = up.status < 300 && before && after && after.salary === before.salary && after.advance === before.advance;
       expect("a warden saving a staff row can't change pay", kept);
       if (!kept) console.log("     ", up.status, JSON.stringify(up.data)?.slice(0, 200), JSON.stringify(before), JSON.stringify(after));
+      const live = await liveStaff();
+      expect("warden's live updates carry no salaries", live.some((x) => x.id === s0.id) && live.every((x) => x.salary === 0 && x.advance === 0));
     } else {
       expect("owner reads staff pay", pay.status === 200 && pay.data.length > 0 && pay.data.every((x) => x.salary > 0));
       expect("owner's hostel data has the salaries", snapPaid === snap.data?.staff?.length && snapPaid > 0);
@@ -118,6 +124,8 @@ for (const [role, email] of [["owner", "owner@demo.stayos.space"], ["warden", "w
       await save({ ...full, salary: was.salary, advance: was.advance });
       const back = (await api(jwt, `staff_pay?select=salary&org_id=eq.${DEMO}&staff_id=eq.${s0.id}`)).data[0];
       expect("owner changes a salary the way the app saves", changed?.salary === was.salary + 500 && back?.salary === was.salary);
+      const live = (await liveStaff()).find((x) => x.id === s0.id);
+      expect("owner's live updates carry the salary", live?.salary === was.salary && live?.advance === was.advance);
       expect("nobody can write staff pay directly", (await api(jwt, "staff_pay", { method: "POST", body: JSON.stringify({ org_id: DEMO, staff_id: s0.id, salary: 1 }) })).status >= 400);
     }
     const direct = await api(jwt, `orgs?id=eq.${DEMO}`, { method: "PATCH", body: JSON.stringify({ plan: "scale" }) });
@@ -210,6 +218,14 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
     expect("hostel owners can't approve themselves", notAdminSet.status >= 400);
     const amAdmin = await api(owner, "rpc/am_platform_admin", { method: "POST", body: "{}" });
     expect("the demo owner is not a StayOS admin", amAdmin.status === 200 && amAdmin.data === false);
+    // a request the database gets before it knows who is asking must not be told "not an admin" (db/migrations/024)
+    const noIdentity = await db.query("select public.am_platform_admin()").then(() => "answered", (e) => e.message);
+    expect("asking whether someone is an admin without a sign-in is refused, so the app asks again", /auth_not_ready/.test(noIdentity));
+    // admin tools (db/migrations/027) are for StayOS admins only
+    const rpc = (jwt, fn, body = {}) => api(jwt, `rpc/${fn}`, { method: "POST", body: JSON.stringify(body) });
+    const refused = await Promise.all([rpc(owner, "admin_history"), rpc(owner, "admin_list"), rpc(owner, "admin_add", { p_email: "check-admin@example.com" }), rpc(owner, "admin_remove", { p_email: "owner@demo.stayos.space" })]);
+    expect("hostel owners can't see the admin history or list, or add or remove admins", refused.every((r) => r.status >= 400));
+    expect("nobody can read the admin history table directly", (await api(owner, "admin_actions?select=id")).status >= 400);
 
     // the admin side, with the demo owner made an admin for a moment
     await db.query("insert into public.platform_admins (email) values ('owner@demo.stayos.space') on conflict do nothing");
@@ -228,8 +244,31 @@ await api(await login("owner@demo.stayos.space"), `activity?org_id=eq.${DEMO}&id
       await api(owner, "rpc/admin_set_access", { method: "POST", body: JSON.stringify({ p_org: LOCKED, p_action: "extend_trial", p_days: 7 }) });
       const extended = await api(owner, `rooms?select=id&org_id=eq.${LOCKED}`);
       expect("extending the trial opens it for those days", extended.data?.length === 1);
+
+      // what was paid is recorded with the approval, and every action is in the history
+      const paid = await rpc(owner, "admin_set_access", { p_org: LOCKED, p_action: "approve", p_months: 1, p_amount: 4999, p_reference: " UPI-CHECK-1 ", p_note: "check" });
+      const card = (await rpc(owner, "admin_hostels")).data?.find?.((h) => h.id === LOCKED);
+      expect("approving records what was paid on the hostel", paid.status === 200 && card?.last_payment?.amount === 4999 && card.last_payment.reference === "UPI-CHECK-1" && card.paid_total === 4999);
+      const history = (await rpc(owner, "admin_history", { p_org: LOCKED })).data ?? [];
+      expect("the history lists each action on the hostel, newest first, with who did it",
+        history.map((a) => a.action).join(",") === "approve,extend_trial,suspend,approve" && history.every((a) => a.admin_email === "owner@demo.stayos.space") && history[0].amount === 4999 && history[3].months === 3);
+      const badPay = await rpc(owner, "admin_set_access", { p_org: LOCKED, p_action: "approve", p_months: 1, p_amount: -1 });
+      expect("a negative amount paid is refused", badPay.status >= 400);
+
+      // the admin list, managed from /admin
+      const admins = (await rpc(owner, "admin_list")).data ?? [];
+      expect("an admin sees the admin list, marked with who they are", admins.some((a) => a.email === "owner@demo.stayos.space" && a.you && a.verified));
+      const added = await rpc(owner, "admin_add", { p_email: "  Check-Admin@Example.com " });
+      expect("an admin adds another admin by email (tidied), shown as not signed up yet", added.status === 200 && added.data.some((a) => a.email === "check-admin@example.com" && !a.has_account));
+      expect("the same admin can't be added twice, and a non-email is refused", (await rpc(owner, "admin_add", { p_email: "check-admin@example.com" })).status >= 400 && (await rpc(owner, "admin_add", { p_email: "not an email" })).status >= 400);
+      const removed = await rpc(owner, "admin_remove", { p_email: "check-admin@example.com" });
+      expect("an admin removes another admin", removed.status === 200 && !removed.data.some((a) => a.email === "check-admin@example.com"));
+      expect("an admin can't remove themselves", (await rpc(owner, "admin_remove", { p_email: "owner@demo.stayos.space" })).status >= 400);
+      const log = (await rpc(owner, "admin_history")).data ?? [];
+      expect("adding and removing admins is in the history", log.some((a) => a.action === "add_admin" && a.target_email === "check-admin@example.com") && log.some((a) => a.action === "remove_admin" && a.target_email === "check-admin@example.com"));
     } finally {
-      await db.query("delete from public.platform_admins where email = 'owner@demo.stayos.space'");
+      await db.query("delete from public.platform_admins where email in ('owner@demo.stayos.space', 'check-admin@example.com')");
+      await db.query("delete from public.admin_actions where admin_email = 'owner@demo.stayos.space'");
     }
     const demo = await api(owner, `rooms?select=id&org_id=eq.${DEMO}&limit=1`);
     expect("the shared demo never locks", demo.data?.length === 1);

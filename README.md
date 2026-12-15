@@ -19,6 +19,14 @@ Roles: **owner** (everything, billing), **warden** (operations, no P&L or billin
 Billing is in **test mode**: plans (Starter ₹1,999 / Growth ₹4,999 / Scale ₹9,999 per month + 18% GST, yearly = 10 months),
 a 14-day trial, checkout and GST invoices, with no money moving. A Razorpay webhook would replace `public.checkout_plan()`.
 
+**StayOS admins** (the people running StayOS, not hostel staff) open `/admin`: every hostel, its trial or plan, and
+approving, extending or suspending it (`db/migrations/011`). An admin is an email in `public.platform_admins`, never in
+code: admins add and remove each other on `/admin` (no one can remove themselves), and the first one is added in the
+database (`insert into public.platform_admins (email) values ('…')`). That person signs up with that email, verifies it,
+and signing in takes them to `/admin` when they have no hostel of their own. `/admin` also searches hostels, downloads
+them as a CSV, shows when each was last signed into and what it has paid, records the amount and reference paid when
+approving (payments happen outside the app), and keeps a history of what admins did (`db/migrations/027`).
+
 ## Run it
 
 ```bash
